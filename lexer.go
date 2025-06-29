@@ -2,6 +2,7 @@ package sel
 
 import (
 	"fmt"
+	"go/token"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -43,13 +44,13 @@ func (l *Lexer) Lex() ([]Token, error) {
 	tokens := make([]Token, 0, 64)
 
 	for {
-		token := l.GetNextToken()
-		if token.Type == TokenTypeError {
-			return tokens, fmt.Errorf(`lexing error: %s at position [%d]`, token.Value, token.Position.Start)
+		tok := l.GetNextToken()
+		if tok.Type == int(token.ILLEGAL) {
+			return tokens, fmt.Errorf(`lexing error: %s at position [%d]`, tok.Value, tok.Position.Start)
 		}
 
-		tokens = append(tokens, token)
-		if token.Type == TokenTypeEOF {
+		tokens = append(tokens, tok)
+		if tok.Type == int(token.EOF) {
 			return tokens, nil
 		}
 	}
@@ -59,7 +60,7 @@ func (l *Lexer) advance() rune {
 	if l.position.Start >= len(l.input) {
 		l.atEOF = true
 		l.width = 0
-		return rune(TokenTypeEOF)
+		return rune(token.EOF)
 	}
 
 	r, width := utf8.DecodeRuneInString(l.input[l.position.Start:])
@@ -139,7 +140,7 @@ func (l *Lexer) GetNextToken() Token {
 	if l.atEOF || l.position.Start >= len(l.input) {
 		l.expectIdentifier = false
 		return Token{
-			Type: TokenTypeEOF,
+			Type: int(token.EOF),
 			Position: Position{
 				Start: l.currTokenStart,
 				End:   l.position.Start,
@@ -165,13 +166,13 @@ func (l *Lexer) GetNextToken() Token {
 		l.advance()
 		if l.position.Start < len(l.input) && l.input[l.position.Start] == '=' {
 			l.advance()
-			return Token{Type: TokenTypeEqual, Value: `==`, Position: Position{Start: l.currTokenStart, End: l.position.Start, Line: l.position.Line}}
+			return Token{Type: int(token.EQL), Value: `==`, Position: Position{Start: l.currTokenStart, End: l.position.Start, Line: l.position.Line}}
 		}
 	}
 
 	l.advance()
 	return Token{
-		Type:  TokenTypeError,
+		Type:  int(token.ILLEGAL),
 		Value: fmt.Sprintf(`invalid character: %c`, c),
 		Position: Position{
 			Start: l.currTokenStart,
@@ -198,7 +199,7 @@ func (l *Lexer) String() string {
 		sb.WriteString(
 			fmt.Sprintf(
 				`		{"Type": "%s", "Value": "%s", "Position": %d, "Line": %d}`,
-				token.Type, token.Value, token.Position.Start, token.Position.Line),
+				TokenTypeStringer(token.Type), token.Value, token.Position.Start, token.Position.Line),
 		)
 	}
 

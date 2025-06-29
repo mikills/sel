@@ -1,6 +1,7 @@
 package sel
 
 import (
+	"go/token"
 	"reflect"
 	"testing"
 )
@@ -9,55 +10,55 @@ func TestLexer_Lex(t *testing.T) {
 	tests := []struct {
 		name        string
 		input       string
-		wantTokens  []TokenType
+		wantTokens  []int
 		expectError bool
 	}{
 		{
 			name:        "Empty input",
 			input:       "",
-			wantTokens:  []TokenType{TokenTypeEOF},
+			wantTokens:  []int{int(token.EOF)},
 			expectError: false,
 		},
 		{
 			name:        "Single integer",
 			input:       "42",
-			wantTokens:  []TokenType{TokenTypeInteger, TokenTypeEOF},
+			wantTokens:  []int{int(token.INT), int(token.EOF)},
 			expectError: false,
 		},
 		{
 			name:        "Single float",
 			input:       "3.14",
-			wantTokens:  []TokenType{TokenTypeFloat, TokenTypeEOF},
+			wantTokens:  []int{int(token.FLOAT), int(token.EOF)},
 			expectError: false,
 		},
 		{
 			name:        "Simple addition",
 			input:       "1 + 2",
-			wantTokens:  []TokenType{TokenTypeInteger, TokenTypePlus, TokenTypeInteger, TokenTypeEOF},
+			wantTokens:  []int{int(token.INT), int(token.ADD), int(token.INT), int(token.EOF)},
 			expectError: false,
 		},
 		{
 			name:        "Complex expression",
 			input:       "1 + 2 * (3 - 4)",
-			wantTokens:  []TokenType{TokenTypeInteger, TokenTypePlus, TokenTypeInteger, TokenTypeMultiply, TokenTypeLeftParen, TokenTypeInteger, TokenTypeMinus, TokenTypeInteger, TokenTypeRightParen, TokenTypeEOF},
+			wantTokens:  []int{int(token.INT), int(token.ADD), int(token.INT), int(token.MUL), int(token.LPAREN), int(token.INT), int(token.SUB), int(token.INT), int(token.RPAREN), int(token.EOF)},
 			expectError: false,
 		},
 		{
 			name:        "String literal",
 			input:       `"hello world"`,
-			wantTokens:  []TokenType{TokenTypeString, TokenTypeEOF},
+			wantTokens:  []int{int(token.STRING), int(token.EOF)},
 			expectError: false,
 		},
 		{
 			name:        "Comparison operators",
 			input:       "1 == 2 != 3 < 4 <= 5 > 6 >= 7",
-			wantTokens:  []TokenType{TokenTypeInteger, TokenTypeEqual, TokenTypeInteger, TokenTypeNotEqual, TokenTypeInteger, TokenTypeLessThan, TokenTypeInteger, TokenTypeLessThanOrEqual, TokenTypeInteger, TokenTypeGreaterThan, TokenTypeInteger, TokenTypeGreaterThanOrEqual, TokenTypeInteger, TokenTypeEOF},
+			wantTokens:  []int{int(token.INT), int(token.EQL), int(token.INT), int(token.NEQ), int(token.INT), int(token.LSS), int(token.INT), int(token.LEQ), int(token.INT), int(token.GTR), int(token.INT), int(token.GEQ), int(token.INT), int(token.EOF)},
 			expectError: false,
 		},
 		{
 			name:        "Power operator",
 			input:       "2 ** 3",
-			wantTokens:  []TokenType{TokenTypeInteger, TokenTypePower, TokenTypeInteger, TokenTypeEOF},
+			wantTokens:  []int{int(token.INT), int(TokenPower), int(token.INT), int(token.EOF)},
 			expectError: false,
 		},
 		{
@@ -68,7 +69,7 @@ func TestLexer_Lex(t *testing.T) {
 		{
 			name:       "String hiding chars token",
 			input:      `1 "@" 2`,
-			wantTokens: []TokenType{TokenTypeInteger, TokenTypeString, TokenTypeInteger, TokenTypeEOF},
+			wantTokens: []int{int(token.INT), int(token.STRING), int(token.INT), int(token.EOF)},
 		},
 		{
 			name:        "Unterminated string",
@@ -90,7 +91,7 @@ func TestLexer_Lex(t *testing.T) {
 
 			// If expecting no error, check token types
 			if !tt.expectError {
-				tokenTypes := make([]TokenType, len(tokens))
+				tokenTypes := make([]int, len(tokens))
 				for i, token := range tokens {
 					tokenTypes[i] = token.Type
 				}
@@ -107,17 +108,17 @@ func TestLexer_GetNextToken(t *testing.T) {
 	tests := []struct {
 		name      string
 		input     string
-		wantToken TokenType
+		wantToken int
 	}{
 		{
 			name:      "Empty input",
 			input:     "",
-			wantToken: TokenTypeEOF,
+			wantToken: int(token.EOF),
 		},
 		{
 			name:      "Complex input",
 			input:     "1 + 2",
-			wantToken: TokenTypeInteger,
+			wantToken: int(token.INT),
 		},
 	}
 
@@ -166,7 +167,7 @@ func TestLexer_String(t *testing.T) {
 		{"Type": "MULTIPLY", "Value": "*", "Position": 6, "Line": 0},
 		{"Type": "LEFTPAREN", "Value": "(", "Position": 8, "Line": 0},
 		{"Type": "INTEGER", "Value": "3", "Position": 9, "Line": 0},
-		{"Type": "MINUS", "Value": "-", "Position": 11, "Line": 0},j
+		{"Type": "MINUS", "Value": "-", "Position": 11, "Line": 0},
 		{"Type": "INTEGER", "Value": "4", "Position": 13, "Line": 0},
 		{"Type": "RIGHTPAREN", "Value": ")", "Position": 14, "Line": 0},
 		{"Type": "EOF", "Value": "", "Position": 15, "Line": 0}

@@ -1,6 +1,7 @@
 package sel
 
 import (
+	"go/token"
 	"strings"
 	"unicode"
 )
@@ -37,7 +38,7 @@ func scanString(l *Lexer) Token {
 
 	if l.position.Start >= len(l.input) {
 		return Token{
-			Type:  TokenTypeError,
+			Type:  int(token.ILLEGAL),
 			Value: `Unterminated string literal`,
 			Position: Position{
 				Start: l.currTokenStart,
@@ -50,7 +51,7 @@ func scanString(l *Lexer) Token {
 	l.advance() // closing quote
 
 	return Token{
-		Type:  TokenTypeString,
+		Type:  int(token.STRING),
 		Value: str.String(),
 		Position: Position{
 			Start: l.currTokenStart,
@@ -70,7 +71,7 @@ func scanNumber(l *Lexer) Token {
 		isFloat = true
 		num.WriteByte('.')
 		l.advance()
-		
+
 		// Must have at least one digit after the dot
 		if l.position.Start < len(l.input) && unicode.IsDigit(rune(l.input[l.position.Start])) {
 			for l.position.Start < len(l.input) && unicode.IsDigit(rune(l.input[l.position.Start])) {
@@ -99,9 +100,9 @@ func scanNumber(l *Lexer) Token {
 		}
 	}
 
-	tokenType := TokenTypeInteger
+	tokenType := int(token.INT)
 	if isFloat {
-		tokenType = TokenTypeFloat
+		tokenType = int(token.FLOAT)
 	}
 
 	return Token{
@@ -120,61 +121,61 @@ func scanOperators(l *Lexer, c byte) Token {
 	switch c {
 	case '(':
 		l.advance()
-		return Token{Type: TokenTypeLeftParen, Value: `(`, Position: Position{Start: l.currTokenStart, End: l.position.Start, Line: l.position.Line}}
+		return Token{Type: int(token.LPAREN), Value: `(`, Position: Position{Start: l.currTokenStart, End: l.position.Start, Line: l.position.Line}}
 	case ')':
 		l.advance()
-		return Token{Type: TokenTypeRightParen, Value: `)`, Position: Position{Start: l.currTokenStart, End: l.position.Start, Line: l.position.Line}}
+		return Token{Type: int(token.RPAREN), Value: `)`, Position: Position{Start: l.currTokenStart, End: l.position.Start, Line: l.position.Line}}
 	case '+':
 		l.advance()
-		return Token{Type: TokenTypePlus, Value: `+`, Position: Position{Start: l.currTokenStart, End: l.position.Start, Line: l.position.Line}}
+		return Token{Type: int(token.ADD), Value: `+`, Position: Position{Start: l.currTokenStart, End: l.position.Start, Line: l.position.Line}}
 	case '-':
 		l.advance()
-		return Token{Type: TokenTypeMinus, Value: `-`, Position: Position{Start: l.currTokenStart, End: l.position.Start, Line: l.position.Line}}
+		return Token{Type: int(token.SUB), Value: `-`, Position: Position{Start: l.currTokenStart, End: l.position.Start, Line: l.position.Line}}
 	case '*':
 		l.advance()
 		if l.position.Start < len(l.input) && l.input[l.position.Start] == '*' {
 			l.advance()
-			return Token{Type: TokenTypePower, Value: `**`, Position: Position{Start: l.currTokenStart, End: l.position.Start, Line: l.position.Line}}
+			return Token{Type: int(TokenPower), Value: `**`, Position: Position{Start: l.currTokenStart, End: l.position.Start, Line: l.position.Line}}
 		}
-		return Token{Type: TokenTypeMultiply, Value: `*`, Position: Position{Start: l.currTokenStart, End: l.position.Start, Line: l.position.Line}}
+		return Token{Type: int(token.MUL), Value: `*`, Position: Position{Start: l.currTokenStart, End: l.position.Start, Line: l.position.Line}}
 	case '/':
 		l.advance()
-		return Token{Type: TokenTypeDivide, Value: `/`, Position: Position{Start: l.currTokenStart, End: l.position.Start, Line: l.position.Line}}
+		return Token{Type: int(token.QUO), Value: `/`, Position: Position{Start: l.currTokenStart, End: l.position.Start, Line: l.position.Line}}
 	case '%':
 		l.advance()
-		return Token{Type: TokenTypeModulo, Value: `%`, Position: Position{Start: l.currTokenStart, End: l.position.Start, Line: l.position.Line}}
+		return Token{Type: int(token.REM), Value: `%`, Position: Position{Start: l.currTokenStart, End: l.position.Start, Line: l.position.Line}}
 	case '=':
 		l.advance()
 		if l.position.Start < len(l.input) && l.input[l.position.Start] == '=' {
 			l.advance()
-			return Token{Type: TokenTypeEqual, Value: `==`, Position: Position{Start: l.currTokenStart, End: l.position.Start, Line: l.position.Line}}
+			return Token{Type: int(token.EQL), Value: `==`, Position: Position{Start: l.currTokenStart, End: l.position.Start, Line: l.position.Line}}
 		}
-		return Token{Type: TokenTypeError, Value: `Expected '=' after '='`, Position: Position{Start: l.currTokenStart, End: l.position.Start, Line: l.position.Line}}
+		return Token{Type: int(token.ILLEGAL), Value: `Expected '=' after '='`, Position: Position{Start: l.currTokenStart, End: l.position.Start, Line: l.position.Line}}
 	case '!':
 		l.advance()
 		if l.position.Start < len(l.input) && l.input[l.position.Start] == '=' {
 			l.advance()
-			return Token{Type: TokenTypeNotEqual, Value: `!=`, Position: Position{Start: l.currTokenStart, End: l.position.Start, Line: l.position.Line}}
+			return Token{Type: int(token.NEQ), Value: `!=`, Position: Position{Start: l.currTokenStart, End: l.position.Start, Line: l.position.Line}}
 		}
-		return Token{Type: TokenTypeError, Value: `Expected '=' after '!'`, Position: Position{Start: l.currTokenStart, End: l.position.Start, Line: l.position.Line}}
+		return Token{Type: int(token.ILLEGAL), Value: `Expected '=' after '!'`, Position: Position{Start: l.currTokenStart, End: l.position.Start, Line: l.position.Line}}
 	case '<':
 		l.advance()
 		if l.position.Start < len(l.input) && l.input[l.position.Start] == '=' {
 			l.advance()
-			return Token{Type: TokenTypeLessThanOrEqual, Value: `<=`, Position: Position{Start: l.currTokenStart, End: l.position.Start, Line: l.position.Line}}
+			return Token{Type: int(token.LEQ), Value: `<=`, Position: Position{Start: l.currTokenStart, End: l.position.Start, Line: l.position.Line}}
 		}
-		return Token{Type: TokenTypeLessThan, Value: `<`, Position: Position{Start: l.currTokenStart, End: l.position.Start, Line: l.position.Line}}
+		return Token{Type: int(token.LSS), Value: `<`, Position: Position{Start: l.currTokenStart, End: l.position.Start, Line: l.position.Line}}
 	case '>':
 		l.advance()
 		if l.position.Start < len(l.input) && l.input[l.position.Start] == '=' {
 			l.advance()
-			return Token{Type: TokenTypeGreaterThanOrEqual, Value: `>=`, Position: Position{Start: l.currTokenStart, End: l.position.Start, Line: l.position.Line}}
+			return Token{Type: int(token.GEQ), Value: `>=`, Position: Position{Start: l.currTokenStart, End: l.position.Start, Line: l.position.Line}}
 		}
-		return Token{Type: TokenTypeGreaterThan, Value: `>`, Position: Position{Start: l.currTokenStart, End: l.position.Start, Line: l.position.Line}}
+		return Token{Type: int(token.GTR), Value: `>`, Position: Position{Start: l.currTokenStart, End: l.position.Start, Line: l.position.Line}}
 	case ';':
 		l.advance()
-		return Token{Type: TokenTypeSemicolon, Value: `;`, Position: Position{Start: l.currTokenStart, End: l.position.Start, Line: l.position.Line}}
+		return Token{Type: int(token.SEMICOLON), Value: `;`, Position: Position{Start: l.currTokenStart, End: l.position.Start, Line: l.position.Line}}
 	default:
-		return Token{Type: TokenTypeError, Value: `invalid character`, Position: Position{Start: l.currTokenStart, End: l.position.Start, Line: l.position.Line}}
+		return Token{Type: int(token.ILLEGAL), Value: `invalid character`, Position: Position{Start: l.currTokenStart, End: l.position.Start, Line: l.position.Line}}
 	}
 }
