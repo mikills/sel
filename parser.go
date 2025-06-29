@@ -15,6 +15,12 @@ const (
 	PAREN       = 8 // ( valid expression* )
 )
 
+type Parser struct {
+	tokens       []Token
+	currentToken Position
+	errors       []error
+}
+
 // operator precedence (binding power)
 func Precedence(tok Token) int {
 	switch tok.Type {

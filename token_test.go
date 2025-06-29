@@ -121,7 +121,7 @@ func TestTokenType_String(t *testing.T) {
 		},
 		{
 			name:      "Variable token type",
-			tokenType: int(TokenVariable),
+			tokenType: TokenVariable,
 			want:      "VARIABLE",
 		},
 		{
@@ -151,7 +151,7 @@ func TestTokenType_String(t *testing.T) {
 		},
 		{
 			name:      "Power token type",
-			tokenType: int(TokenPower),
+			tokenType: TokenPower,
 			want:      "POWER",
 		},
 		{

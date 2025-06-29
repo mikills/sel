@@ -13,13 +13,13 @@ type Position struct {
 	Line  int // line number where token is found
 }
 
-// CustomToken enumerates tokens not present in go/token.Token
-type CustomToken int
+// Custom tokens start at a reserved range to avoid collision with go/token.Token
+const CustomTokenStart = 1000
 
 const (
-	// Use negative values to avoid collision with go/token.Token
-	TokenPower    CustomToken = -1 - iota // '**'
-	TokenVariable                         // variable starting with '$'
+	TokenPower    = CustomTokenStart + iota // '**'
+	TokenVariable                           // variable starting with '$'
+	// Add more custom tokens here as needed
 )
 
 type Token struct {
@@ -95,9 +95,9 @@ func TokenTypeStringer(typ int) string {
 		return "GREATERTHAN"
 	case int(token.GEQ):
 		return "GREATERTHANOREQUAL"
-	case int(TokenPower):
+	case TokenPower:
 		return "POWER"
-	case int(TokenVariable):
+	case TokenVariable:
 		return "VARIABLE"
 	default:
 		return fmt.Sprintf("UNKNOWN(%d)", typ)

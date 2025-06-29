@@ -135,7 +135,7 @@ func scanOperators(l *Lexer, c byte) Token {
 		l.advance()
 		if l.position.Start < len(l.input) && l.input[l.position.Start] == '*' {
 			l.advance()
-			return Token{Type: int(TokenPower), Value: `**`, Position: Position{Start: l.currTokenStart, End: l.position.Start, Line: l.position.Line}}
+			return Token{Type: TokenPower, Value: `**`, Position: Position{Start: l.currTokenStart, End: l.position.Start, Line: l.position.Line}}
 		}
 		return Token{Type: int(token.MUL), Value: `*`, Position: Position{Start: l.currTokenStart, End: l.position.Start, Line: l.position.Line}}
 	case '/':

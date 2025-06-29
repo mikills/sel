@@ -160,7 +160,7 @@ func TestScanOperators(t *testing.T) {
 			name:      "Power",
 			input:     "**",
 			wantValue: `**`,
-			wantType:  int(TokenPower),
+			wantType:  TokenPower,
 		},
 		{
 			name:      "Divide",
