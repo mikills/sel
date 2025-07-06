@@ -13,6 +13,14 @@ type Position struct {
 	Line  int // line number where token is found
 }
 
+func defaultPosition() Position {
+	return Position{
+		Start: 0,
+		End:   0,
+		Line:  0,
+	}
+}
+
 // Custom tokens start at a reserved range to avoid collision with go/token.Token
 const CustomTokenStart = 1000
 

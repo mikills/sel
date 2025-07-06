@@ -1,6 +1,9 @@
 package sel
 
-import "go/token"
+import (
+	"errors"
+	"go/token"
+)
 
 // Precedence levels
 const (
@@ -13,6 +16,10 @@ const (
 	PRODUCT     = 6 // *, /, %
 	PREFIX      = 7 // -X, NOT X
 	PAREN       = 8 // ( valid expression* )
+)
+
+var (
+	ErrNoTokens = errors.New("no tokens provided for parser")
 )
 
 type Parser struct {
