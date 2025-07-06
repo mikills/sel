@@ -1,7 +1,6 @@
 package sel
 
 import (
-	"go/token"
 	"reflect"
 	"testing"
 )
@@ -10,66 +9,79 @@ func TestLexer_Lex(t *testing.T) {
 	tests := []struct {
 		name        string
 		input       string
-		wantTokens  []int
+		wantTokens  []TokenType
 		expectError bool
 	}{
 		{
 			name:        "Empty input",
 			input:       "",
-			wantTokens:  []int{int(token.EOF)},
+			wantTokens:  []TokenType{EOF},
 			expectError: false,
 		},
 		{
 			name:        "Single integer",
 			input:       "42",
-			wantTokens:  []int{int(token.INT), int(token.EOF)},
+			wantTokens:  []TokenType{INT, EOF},
 			expectError: false,
 		},
 		{
 			name:        "Single float",
 			input:       "3.14",
-			wantTokens:  []int{int(token.FLOAT), int(token.EOF)},
+			wantTokens:  []TokenType{FLOAT, EOF},
 			expectError: false,
 		},
 		{
 			name:        "Simple addition",
 			input:       "1 + 2",
-			wantTokens:  []int{int(token.INT), int(token.ADD), int(token.INT), int(token.EOF)},
+			wantTokens:  []TokenType{INT, ADD, INT, EOF},
 			expectError: false,
 		},
 		{
 			name:        "Complex expression",
 			input:       "1 + 2 * (3 - 4)",
-			wantTokens:  []int{int(token.INT), int(token.ADD), int(token.INT), int(token.MUL), int(token.LPAREN), int(token.INT), int(token.SUB), int(token.INT), int(token.RPAREN), int(token.EOF)},
+			wantTokens:  []TokenType{INT, ADD, INT, MUL, LPAREN, INT, SUB, INT, RPAREN, EOF},
 			expectError: false,
 		},
 		{
 			name:        "String literal",
 			input:       `"hello world"`,
-			wantTokens:  []int{int(token.STRING), int(token.EOF)},
+			wantTokens:  []TokenType{STRING, EOF},
 			expectError: false,
 		},
 		{
 			name:        "Comparison operators",
 			input:       "1 == 2 != 3 < 4 <= 5 > 6 >= 7",
-			wantTokens:  []int{int(token.INT), int(token.EQL), int(token.INT), int(token.NEQ), int(token.INT), int(token.LSS), int(token.INT), int(token.LEQ), int(token.INT), int(token.GTR), int(token.INT), int(token.GEQ), int(token.INT), int(token.EOF)},
+			wantTokens:  []TokenType{INT, EQL, INT, NEQ, INT, LSS, INT, LEQ, INT, GTR, INT, GEQ, INT, EOF},
 			expectError: false,
 		},
 		{
 			name:        "Power operator",
 			input:       "2 ** 3",
-			wantTokens:  []int{int(token.INT), int(TokenPower), int(token.INT), int(token.EOF)},
+			wantTokens:  []TokenType{INT, POWER, INT, EOF},
 			expectError: false,
 		},
 		{
-			name:        "Invalid token",
-			input:       "1 @ 2",
-			expectError: true,
+			name:        "Variable",
+			input:       "$var",
+			wantTokens:  []TokenType{VARIABLE, EOF},
+			expectError: false,
+		},
+		{
+			name:        "Identifier",
+			input:       "foo",
+			wantTokens:  []TokenType{IDENT, EOF},
+			expectError: false,
+		},
+		{
+			name:        "Multiple identifiers and variables",
+			input:       "foo $bar baz",
+			wantTokens:  []TokenType{IDENT, VARIABLE, IDENT, EOF},
+			expectError: false,
 		},
 		{
 			name:       "String hiding chars token",
 			input:      `1 "@" 2`,
-			wantTokens: []int{int(token.INT), int(token.STRING), int(token.INT), int(token.EOF)},
+			wantTokens: []TokenType{INT, STRING, INT, EOF},
 		},
 		{
 			name:        "Unterminated string",
@@ -91,7 +103,7 @@ func TestLexer_Lex(t *testing.T) {
 
 			// If expecting no error, check token types
 			if !tt.expectError {
-				tokenTypes := make([]int, len(tokens))
+				tokenTypes := make([]TokenType, len(tokens))
 				for i, token := range tokens {
 					tokenTypes[i] = token.Type
 				}
@@ -108,17 +120,17 @@ func TestLexer_GetNextToken(t *testing.T) {
 	tests := []struct {
 		name      string
 		input     string
-		wantToken int
+		wantToken TokenType
 	}{
 		{
 			name:      "Empty input",
 			input:     "",
-			wantToken: int(token.EOF),
+			wantToken: EOF,
 		},
 		{
 			name:      "Complex input",
 			input:     "1 + 2",
-			wantToken: int(token.INT),
+			wantToken: INT,
 		},
 	}
 

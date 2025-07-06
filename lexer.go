@@ -2,7 +2,6 @@ package sel
 
 import (
 	"fmt"
-	"go/token"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -45,12 +44,12 @@ func (l *Lexer) Lex() ([]Token, error) {
 
 	for {
 		tok := l.GetNextToken()
-		if tok.Type == int(token.ILLEGAL) {
+		if tok.Type == ILLEGAL {
 			return tokens, fmt.Errorf(`lexing error: %s at position [%d]`, tok.Value, tok.Position.Start)
 		}
 
 		tokens = append(tokens, tok)
-		if tok.Type == int(token.EOF) {
+		if tok.Type == EOF {
 			return tokens, nil
 		}
 	}
@@ -60,7 +59,7 @@ func (l *Lexer) advance() rune {
 	if l.position.Start >= len(l.input) {
 		l.atEOF = true
 		l.width = 0
-		return rune(token.EOF)
+		return rune(EOF)
 	}
 
 	r, width := utf8.DecodeRuneInString(l.input[l.position.Start:])
@@ -140,7 +139,7 @@ func (l *Lexer) GetNextToken() Token {
 	if l.atEOF || l.position.Start >= len(l.input) {
 		l.expectIdentifier = false
 		return Token{
-			Type: int(token.EOF),
+			Type: EOF,
 			Position: Position{
 				Start: l.currTokenStart,
 				End:   l.position.Start,
@@ -159,6 +158,10 @@ func (l *Lexer) GetNextToken() Token {
 		return scanNumber(l)
 	}
 
+	if c == '$' || unicode.IsLetter(rune(c)) || c == '_' {
+		return l.scanIdent()
+	}
+
 	switch c {
 	case '(', ')', '+', '-', '*', '/', '%', '!', '<', '>', ',', ';':
 		return scanOperators(l, c)
@@ -166,13 +169,13 @@ func (l *Lexer) GetNextToken() Token {
 		l.advance()
 		if l.position.Start < len(l.input) && l.input[l.position.Start] == '=' {
 			l.advance()
-			return Token{Type: int(token.EQL), Value: `==`, Position: Position{Start: l.currTokenStart, End: l.position.Start, Line: l.position.Line}}
+			return Token{Type: EQL, Value: `==`, Position: Position{Start: l.currTokenStart, End: l.position.Start, Line: l.position.Line}}
 		}
 	}
 
 	l.advance()
 	return Token{
-		Type:  int(token.ILLEGAL),
+		Type:  ILLEGAL,
 		Value: fmt.Sprintf(`invalid character: %c`, c),
 		Position: Position{
 			Start: l.currTokenStart,

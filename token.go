@@ -2,8 +2,46 @@ package sel
 
 import (
 	"fmt"
-	"go/token"
 	"strings"
+)
+
+// TokenType represents the type of a token
+type TokenType int
+
+const (
+	// Special tokens
+	ILLEGAL TokenType = iota
+	EOF
+
+	// Literals
+	INT    // 123
+	FLOAT  // 3.14
+	STRING // "hello"
+	IDENT  // identifier
+
+	// Operators
+	ADD // +
+	SUB // -
+	MUL // *
+	QUO // /
+	REM // %
+
+	// Comparison operators
+	EQL // ==
+	NEQ // !=
+	LSS // <
+	LEQ // <=
+	GTR // >
+	GEQ // >=
+
+	// Delimiters
+	LPAREN    // (
+	RPAREN    // )
+	SEMICOLON // ;
+
+	// Custom operators
+	POWER    // **
+	VARIABLE // $variable
 )
 
 // Position represents the position of a token in the source code
@@ -21,25 +59,19 @@ func defaultPosition() Position {
 	}
 }
 
-// Custom tokens start at a reserved range to avoid collision with go/token.Token
-const CustomTokenStart = 1000
+// Pos represents a position in the source code
+type Pos int
 
-const (
-	TokenPower    = CustomTokenStart + iota // '**'
-	TokenVariable                           // variable starting with '$'
-	// Add more custom tokens here as needed
-)
-
+// Token represents a lexical token
 type Token struct {
-	// Type is either a go/token.Token or a CustomToken (cast to int)
-	Type     int
+	Type     TokenType
 	Value    string
 	Position Position
 }
 
 func (t Token) String() string {
 	switch t.Type {
-	case int(token.ILLEGAL):
+	case ILLEGAL:
 		// Use red color for error with a pointer to show where the error is
 		errorPointer := strings.Repeat(" ", t.Position.Start) + "^" + strings.Repeat("~", max(0, t.Position.End-t.Position.Start-1))
 		return fmt.Sprintf("\033[31mError: %s\nLine %d, Position %d-%d:\n%s\n%s\033[0m",
@@ -47,7 +79,7 @@ func (t Token) String() string {
 			t.Position.Line+1, t.Position.Start, t.Position.End,
 			errorPointer,
 			t.Value)
-	case int(token.EOF):
+	case EOF:
 		return "EOF"
 	}
 
@@ -60,52 +92,52 @@ func (t Token) String() string {
 		t.Position.Line+1)
 }
 
-// TokenTypeStringer returns a string for both go/token.Token and custom tokens.
-func TokenTypeStringer(typ int) string {
+// TokenTypeStringer returns a string representation of a token type
+func TokenTypeStringer(typ TokenType) string {
 	switch typ {
-	case int(token.ILLEGAL):
+	case ILLEGAL:
 		return "ERROR"
-	case int(token.EOF):
+	case EOF:
 		return "EOF"
-	case int(token.INT):
+	case INT:
 		return "INTEGER"
-	case int(token.FLOAT):
+	case FLOAT:
 		return "FLOAT"
-	case int(token.STRING):
+	case STRING:
 		return "STRING"
-	case int(token.IDENT):
+	case IDENT:
 		return "IDENT"
-	case int(token.RPAREN):
+	case RPAREN:
 		return "RIGHTPAREN"
-	case int(token.LPAREN):
+	case LPAREN:
 		return "LEFTPAREN"
-	case int(token.ADD):
+	case ADD:
 		return "PLUS"
-	case int(token.SUB):
+	case SUB:
 		return "MINUS"
-	case int(token.MUL):
+	case MUL:
 		return "MULTIPLY"
-	case int(token.QUO):
+	case QUO:
 		return "DIVIDE"
-	case int(token.REM):
+	case REM:
 		return "MODULO"
-	case int(token.SEMICOLON):
+	case SEMICOLON:
 		return "SEMICOLON"
-	case int(token.EQL):
+	case EQL:
 		return "EQUAL"
-	case int(token.NEQ):
+	case NEQ:
 		return "NOTEQUAL"
-	case int(token.LSS):
+	case LSS:
 		return "LESSTHAN"
-	case int(token.LEQ):
+	case LEQ:
 		return "LESSTHANOREQUAL"
-	case int(token.GTR):
+	case GTR:
 		return "GREATERTHAN"
-	case int(token.GEQ):
+	case GEQ:
 		return "GREATERTHANOREQUAL"
-	case TokenPower:
+	case POWER:
 		return "POWER"
-	case TokenVariable:
+	case VARIABLE:
 		return "VARIABLE"
 	default:
 		return fmt.Sprintf("UNKNOWN(%d)", typ)

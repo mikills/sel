@@ -1,7 +1,6 @@
 package sel
 
 import (
-	"go/token"
 	"testing"
 )
 
@@ -10,21 +9,21 @@ func TestScanString(t *testing.T) {
 		name      string
 		input     string
 		wantValue string
-		wantType  int
+		wantType  TokenType
 		wantError bool
 	}{
 		{
 			name:      "Simple string",
 			input:     `"hello"`,
 			wantValue: `hello`,
-			wantType:  int(token.STRING),
+			wantType:  STRING,
 			wantError: false,
 		},
 		{
 			name:      "Empty string",
 			input:     `""`,
 			wantValue: ``,
-			wantType:  int(token.STRING),
+			wantType:  STRING,
 			wantError: false,
 		},
 		{
@@ -32,20 +31,20 @@ func TestScanString(t *testing.T) {
 			input: `"hello\nworld\t!"`,
 			wantValue: `hello
 world	!`,
-			wantType:  int(token.STRING),
+			wantType:  STRING,
 			wantError: false,
 		},
 		{
 			name:      "String with quotes",
 			input:     `"hello \"world\""`,
 			wantValue: `hello "world"`,
-			wantType:  int(token.STRING),
+			wantType:  STRING,
 			wantError: false,
 		},
 		{
 			name:      "Unterminated string",
 			input:     `"hello`,
-			wantType:  int(token.ILLEGAL),
+			wantType:  ILLEGAL,
 			wantError: true,
 		},
 	}
@@ -55,8 +54,8 @@ world	!`,
 			l := NewLexer(tt.input)
 			tok := scanString(l)
 
-			if (tok.Type == int(token.ILLEGAL)) != tt.wantError {
-				t.Errorf("scanString() error = %v, wantError = %v", tok.Type == int(token.ILLEGAL), tt.wantError)
+			if (tok.Type == ILLEGAL) != tt.wantError {
+				t.Errorf("scanString() error = %v, wantError = %v", tok.Type == ILLEGAL, tt.wantError)
 			}
 
 			if !tt.wantError && tok.Value != tt.wantValue {
@@ -75,43 +74,43 @@ func TestScanNumber(t *testing.T) {
 		name      string
 		input     string
 		wantValue string
-		wantType  int
+		wantType  TokenType
 	}{
 		{
 			name:      "Integer",
 			input:     "42",
 			wantValue: `42`,
-			wantType:  int(token.INT),
+			wantType:  INT,
 		},
 		{
 			name:      "Zero",
 			input:     "0",
 			wantValue: `0`,
-			wantType:  int(token.INT),
+			wantType:  INT,
 		},
 		{
 			name:      "Float",
 			input:     "3.14",
 			wantValue: `3.14`,
-			wantType:  int(token.FLOAT),
+			wantType:  FLOAT,
 		},
 		{
 			name:      "Float starting with dot",
 			input:     ".5",
 			wantValue: `.5`,
-			wantType:  int(token.FLOAT),
+			wantType:  FLOAT,
 		},
 		{
 			name:      "Float ending with dot",
 			input:     "5.",
 			wantValue: `5.`,
-			wantType:  int(token.FLOAT),
+			wantType:  FLOAT,
 		},
 		{
 			name:      "Large number",
 			input:     "9999999999",
 			wantValue: `9999999999`,
-			wantType:  int(token.INT),
+			wantType:  INT,
 		},
 	}
 
@@ -120,7 +119,7 @@ func TestScanNumber(t *testing.T) {
 			l := NewLexer(tt.input)
 			tok := scanNumber(l)
 
-			if tok.Value != tt.wantValue && tt.wantType != int(token.ILLEGAL) {
+			if tok.Value != tt.wantValue && tt.wantType != ILLEGAL {
 				t.Errorf("scanNumber() value = %q, want %q", tok.Value, tt.wantValue)
 			}
 
@@ -136,115 +135,115 @@ func TestScanOperators(t *testing.T) {
 		name      string
 		input     string
 		wantValue string
-		wantType  int
+		wantType  TokenType
 	}{
 		{
 			name:      "Plus",
 			input:     "+",
 			wantValue: `+`,
-			wantType:  int(token.ADD),
+			wantType:  ADD,
 		},
 		{
 			name:      "Minus",
 			input:     "-",
 			wantValue: `-`,
-			wantType:  int(token.SUB),
+			wantType:  SUB,
 		},
 		{
 			name:      "Multiply",
 			input:     "*",
 			wantValue: `*`,
-			wantType:  int(token.MUL),
+			wantType:  MUL,
 		},
 		{
 			name:      "Power",
 			input:     "**",
 			wantValue: `**`,
-			wantType:  TokenPower,
+			wantType:  POWER,
 		},
 		{
 			name:      "Divide",
 			input:     "/",
 			wantValue: `/`,
-			wantType:  int(token.QUO),
+			wantType:  QUO,
 		},
 		{
 			name:      "Modulo",
 			input:     "%",
 			wantValue: `%`,
-			wantType:  int(token.REM),
+			wantType:  REM,
 		},
 		{
 			name:      "Left Parenthesis",
 			input:     "(",
 			wantValue: `(`,
-			wantType:  int(token.LPAREN),
+			wantType:  LPAREN,
 		},
 		{
 			name:      "Right Parenthesis",
 			input:     ")",
 			wantValue: `)`,
-			wantType:  int(token.RPAREN),
+			wantType:  RPAREN,
 		},
 		{
 			name:      "Equal",
 			input:     "==",
 			wantValue: `==`,
-			wantType:  int(token.EQL),
+			wantType:  EQL,
 		},
 		{
 			name:      "Not Equal",
 			input:     "!=",
 			wantValue: `!=`,
-			wantType:  int(token.NEQ),
+			wantType:  NEQ,
 		},
 		{
 			name:      "Less Than",
 			input:     "<",
 			wantValue: `<`,
-			wantType:  int(token.LSS),
+			wantType:  LSS,
 		},
 		{
 			name:      "Less Than or Equal",
 			input:     "<=",
 			wantValue: `<=`,
-			wantType:  int(token.LEQ),
+			wantType:  LEQ,
 		},
 		{
 			name:      "Greater Than",
 			input:     ">",
 			wantValue: `>`,
-			wantType:  int(token.GTR),
+			wantType:  GTR,
 		},
 		{
 			name:      "Greater Than or Equal",
 			input:     ">=",
 			wantValue: `>=`,
-			wantType:  int(token.GEQ),
+			wantType:  GEQ,
 		},
 		{
 			name:      "Semicolon",
 			input:     ";",
 			wantValue: `;`,
-			wantType:  int(token.SEMICOLON),
+			wantType:  SEMICOLON,
 		},
 		{
 			name:      "Invalid Operator",
 			input:     "@",
 			wantValue: "invalid character",
-			wantType:  int(token.ILLEGAL),
+			wantType:  ILLEGAL,
 		},
 		{
 			name:      "Equals with no second equals",
 			input:     "=",
 			wantValue: "Expected '=' after '='",
-			wantType:  int(token.ILLEGAL),
+			wantType:  ILLEGAL,
 		},
 		{
 			name:      "Not with no equals",
 			input:     "!",
 			wantValue: "Expected '=' after '!'",
-			wantType:  int(token.ILLEGAL),
+			wantType:  ILLEGAL,
 		},
 	}
 

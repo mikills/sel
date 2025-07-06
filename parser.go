@@ -2,7 +2,6 @@ package sel
 
 import (
 	"errors"
-	"go/token"
 )
 
 // Precedence levels
@@ -31,13 +30,13 @@ type Parser struct {
 // operator precedence (binding power)
 func Precedence(tok Token) int {
 	switch tok.Type {
-	case int(token.EQL), int(token.NEQ), int(token.LSS), int(token.LEQ), int(token.GTR), int(token.GEQ):
+	case EQL, NEQ, LSS, LEQ, GTR, GEQ:
 		return COMPARISON
-	case int(token.ADD), int(token.SUB):
+	case ADD, SUB:
 		return SUM
-	case int(token.MUL), int(token.QUO), int(token.REM):
+	case MUL, QUO, REM:
 		return PRODUCT
-	case int(token.LPAREN):
+	case LPAREN:
 		return PAREN
 
 	default:

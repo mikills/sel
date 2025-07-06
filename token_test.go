@@ -2,7 +2,6 @@ package sel
 
 import (
 	"fmt"
-	"go/token"
 	"strings"
 	"testing"
 )
@@ -17,7 +16,7 @@ func TestToken_String(t *testing.T) {
 		{
 			name: "Error token",
 			token: Token{
-				Type:  int(token.ILLEGAL),
+				Type:  ILLEGAL,
 				Value: "test error",
 				Position: Position{
 					Start: 0,
@@ -31,7 +30,7 @@ func TestToken_String(t *testing.T) {
 		{
 			name: "EOF token",
 			token: Token{
-				Type:  int(token.EOF),
+				Type:  EOF,
 				Value: "",
 				Position: Position{
 					Start: 10,
@@ -45,7 +44,7 @@ func TestToken_String(t *testing.T) {
 		{
 			name: "Integer token",
 			token: Token{
-				Type:  int(token.INT),
+				Type:  INT,
 				Value: "42",
 				Position: Position{
 					Start: 5,
@@ -71,7 +70,7 @@ func TestToken_String(t *testing.T) {
 				t.Errorf("Token.String() doesn't have expected suffix.\nGot: %v\nWant suffix: %v", got, tt.wantSuffix)
 			}
 
-			if tt.token.Type != int(token.ILLEGAL) && tt.token.Type != int(token.EOF) {
+			if tt.token.Type != ILLEGAL && tt.token.Type != EOF {
 				if !strings.Contains(got, fmt.Sprintf("Value: %q", tt.token.Value)) {
 					t.Errorf("Token.String() doesn't contain the expected value. Got: %v", got)
 				}
@@ -91,117 +90,122 @@ func TestToken_String(t *testing.T) {
 func TestTokenType_String(t *testing.T) {
 	tests := []struct {
 		name      string
-		tokenType int
+		tokenType TokenType
 		want      string
 	}{
 		{
 			name:      "Error token type",
-			tokenType: int(token.ILLEGAL),
+			tokenType: ILLEGAL,
 			want:      "ERROR",
 		},
 		{
 			name:      "EOF token type",
-			tokenType: int(token.EOF),
+			tokenType: EOF,
 			want:      "EOF",
 		},
 		{
 			name:      "Integer token type",
-			tokenType: int(token.INT),
+			tokenType: INT,
 			want:      "INTEGER",
 		},
 		{
 			name:      "Float token type",
-			tokenType: int(token.FLOAT),
+			tokenType: FLOAT,
 			want:      "FLOAT",
 		},
 		{
 			name:      "String token type",
-			tokenType: int(token.STRING),
+			tokenType: STRING,
 			want:      "STRING",
 		},
 		{
 			name:      "Variable token type",
-			tokenType: TokenVariable,
+			tokenType: VARIABLE,
 			want:      "VARIABLE",
 		},
 		{
+			name:      "Ident token type",
+			tokenType: IDENT,
+			want:      "IDENT",
+		},
+		{
 			name:      "Right parenthesis token type",
-			tokenType: int(token.RPAREN),
+			tokenType: RPAREN,
 			want:      "RIGHTPAREN",
 		},
 		{
 			name:      "Left parenthesis token type",
-			tokenType: int(token.LPAREN),
+			tokenType: LPAREN,
 			want:      "LEFTPAREN",
 		},
 		{
 			name:      "Plus token type",
-			tokenType: int(token.ADD),
+			tokenType: ADD,
 			want:      "PLUS",
 		},
 		{
 			name:      "Minus token type",
-			tokenType: int(token.SUB),
+			tokenType: SUB,
 			want:      "MINUS",
 		},
 		{
 			name:      "Multiply token type",
-			tokenType: int(token.MUL),
+			tokenType: MUL,
 			want:      "MULTIPLY",
 		},
 		{
 			name:      "Power token type",
-			tokenType: TokenPower,
+			tokenType: POWER,
 			want:      "POWER",
 		},
 		{
 			name:      "Divide token type",
-			tokenType: int(token.QUO),
+			tokenType: QUO,
 			want:      "DIVIDE",
 		},
 		{
 			name:      "Modulo token type",
-			tokenType: int(token.REM),
+			tokenType: REM,
 			want:      "MODULO",
 		},
 		{
 			name:      "Semicolon token type",
-			tokenType: int(token.SEMICOLON),
+			tokenType: SEMICOLON,
 			want:      "SEMICOLON",
 		},
 		{
 			name:      "Equal token type",
-			tokenType: int(token.EQL),
+			tokenType: EQL,
 			want:      "EQUAL",
 		},
 		{
 			name:      "Not equal token type",
-			tokenType: int(token.NEQ),
+			tokenType: NEQ,
 			want:      "NOTEQUAL",
 		},
 		{
 			name:      "Less than token type",
-			tokenType: int(token.LSS),
+			tokenType: LSS,
 			want:      "LESSTHAN",
 		},
 		{
 			name:      "Less than or equal token type",
-			tokenType: int(token.LEQ),
+			tokenType: LEQ,
 			want:      "LESSTHANOREQUAL",
 		},
 		{
 			name:      "Greater than token type",
-			tokenType: int(token.GTR),
+			tokenType: GTR,
 			want:      "GREATERTHAN",
 		},
 		{
 			name:      "Greater than or equal token type",
-			tokenType: int(token.GEQ),
+			tokenType: GEQ,
 			want:      "GREATERTHANOREQUAL",
 		},
 		{
 			name:      "Unknown token type",
-			tokenType: 999,
+			tokenType: TokenType(999),
 			want:      fmt.Sprintf("UNKNOWN(%d)", 999),
 		},
 	}
