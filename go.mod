@@ -1,6 +1,6 @@
 module github.com/mikills/sel
 
-go 1.25.6
+go 1.24.0
 
 require github.com/stretchr/testify v1.11.1
 
