@@ -1,6 +1,7 @@
 package sel
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -12,6 +13,7 @@ import (
 type Engine struct {
 	schema *Schema
 	limits Limits
+	specs  []FunctionSpec
 }
 
 type EngineOption func(*Engine)
@@ -49,6 +51,8 @@ type Program struct {
 	parser     *Parser
 	expr       ExpressionNode
 	limits     Limits
+	functions  map[string]functionEvaluator
+	registered map[string]FunctionSpec
 	metadata   ReproducibilityMetadata
 }
 
@@ -56,7 +60,12 @@ func (e *Engine) Compile(expression string) (*Program, error) {
 	if expression == "" {
 		return nil, errors.New("empty expression provided")
 	}
-	if err := validateExpressionLength(expression, e.limits); err != nil {
+	limits := resolveLimits(e.limits)
+	if err := validateExpressionLength(expression, limits); err != nil {
+		return nil, err
+	}
+	functions, registered, err := buildFunctionSet(e.specs)
+	if err != nil {
 		return nil, err
 	}
 	parser, err := NewParser(NewLexer(expression))
@@ -67,7 +76,7 @@ func (e *Engine) Compile(expression string) (*Program, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := validateProgramLimits(expr, e.limits); err != nil {
+	if err := validateProgramLimits(expr, limits); err != nil {
 		return nil, err
 	}
 	parser.evaluationExpression = expr
@@ -75,8 +84,10 @@ func (e *Engine) Compile(expression string) (*Program, error) {
 		expression: expression,
 		parser:     parser,
 		expr:       expr,
-		limits:     e.limits,
-		metadata:   newReproducibilityMetadata(expression, e.schema),
+		limits:     limits,
+		functions:  functions,
+		registered: registered,
+		metadata:   newReproducibilityMetadata(expression, e.schema, functionSetNames(functions)),
 	}
 	if e.schema != nil {
 		if err := ValidateProgram(program, e.schema); err != nil {
@@ -86,11 +97,23 @@ func (e *Engine) Compile(expression string) (*Program, error) {
 	return program, nil
 }
 
-func (p *Program) Evaluate(context map[string]Value) (*EvaluationResult, error) {
+// Evaluate runs the compiled program against a copy of the caller's variables.
+// The caller's map is never mutated. It is safe to call concurrently on a single
+// *Program. It delegates to EvaluateContext with a background context.
+func (p *Program) Evaluate(vars map[string]Value) (*EvaluationResult, error) {
+	return p.EvaluateContext(context.Background(), vars)
+}
+
+// EvaluateContext runs the compiled program under the supplied context, which is
+// polled periodically so long-running evaluations can be cancelled or time out.
+// The caller's variables are copied into an isolated scope; var/fn writes never
+// escape to the caller's map.
+func (p *Program) EvaluateContext(ctx context.Context, vars map[string]Value) (*EvaluationResult, error) {
 	if p == nil || p.expr == nil {
 		return nil, errors.New("nil program")
 	}
-	return evaluateExpressionNodeWithLimits(p.expr, context, p.limits)
+	state := newEvalState(copyEvaluationContext(vars), p.limits, ctx, p.functions)
+	return p.expr.Evaluate(state)
 }
 
 func (p *Program) Expression() string {
@@ -117,13 +140,13 @@ type ReproducibilityMetadata struct {
 	FunctionSetHash string
 }
 
-func newReproducibilityMetadata(expression string, schema *Schema) ReproducibilityMetadata {
+func newReproducibilityMetadata(expression string, schema *Schema, functionNames []string) ReproducibilityMetadata {
 	return ReproducibilityMetadata{
 		EngineVersion:   EngineVersion,
 		ExpressionHash:  hashString(expression),
 		SchemaID:        schemaID(schema),
 		SchemaHash:      hashSchema(schema),
-		FunctionSetHash: hashFunctionSet(),
+		FunctionSetHash: hashFunctionSet(functionNames),
 	}
 }
 
@@ -157,11 +180,16 @@ func hashSchema(schema *Schema) string {
 	return hashString(builder.String())
 }
 
-func hashFunctionSet() string {
-	keys := make([]string, 0, len(functionEvaluators))
-	for key := range functionEvaluators {
-		keys = append(keys, key)
+func hashFunctionSet(names []string) string {
+	sorted := append([]string(nil), names...)
+	sort.Strings(sorted)
+	return hashString(strings.Join(sorted, "|"))
+}
+
+func functionSetNames(functions map[string]functionEvaluator) []string {
+	names := make([]string, 0, len(functions))
+	for name := range functions {
+		names = append(names, name)
 	}
-	sort.Strings(keys)
-	return hashString(strings.Join(keys, "|"))
+	return names
 }

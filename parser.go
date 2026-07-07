@@ -83,36 +83,7 @@ const (
 	FunctionRoundUp   = "roundUp"
 	FunctionRoundDown = "roundDown"
 
-	FunctionPMT                  = "pmt"
-	FunctionRemainingBalance     = "remainingBalance"
-	FunctionInterestPayment      = "interestPayment"
-	FunctionPrincipalPayment     = "principalPayment"
-	FunctionAmortizationSchedule = "amortizationSchedule"
-	FunctionAPR                  = "apr"
-	FunctionNPV                  = "npv"
-	FunctionIRR                  = "irr"
-	FunctionEffectiveAnnualRate  = "effectiveAnnualRate"
-
-	FunctionDTI          = "dti"
-	FunctionLTV          = "ltv"
-	FunctionUtilization  = "utilization"
-	FunctionExpectedLoss = "expectedLoss"
-	FunctionRiskGrade    = "riskGrade"
-
-	FunctionSigmoid                = "sigmoid"
-	FunctionLogit                  = "logit"
-	FunctionOdds                   = "odds"
-	FunctionProbabilityFromOdds    = "probabilityFromOdds"
-	FunctionBayesUpdate            = "bayesUpdate"
-	FunctionBetaMean               = "betaMean"
-	FunctionBetaPosteriorAlpha     = "betaPosteriorAlpha"
-	FunctionBetaPosteriorBeta      = "betaPosteriorBeta"
-	FunctionBetaBinomialPredictive = "betaBinomialPredictive"
-	FunctionNormalCDF              = "normalCDF"
-	FunctionZScore                 = "zScore"
-	FunctionLog                    = "log"
-	FunctionExp                    = "exp"
-	FunctionPow                    = "pow"
+	FunctionIntDiv = "intDiv" // intDiv(a, b) truncating integer division
 
 	FunctionMap         = "map"
 	FunctionReduce      = "reduce"
@@ -121,19 +92,6 @@ const (
 	FunctionAll         = "all"
 	FunctionWeightedSum = "weightedSum"
 	FunctionDot         = "dot"
-
-	FunctionPercent = "percent"
-	FunctionBPS     = "bps"
-	FunctionRate    = "rate"
-
-	FunctionMonthsBetween = "monthsBetween"
-	FunctionAddMonths     = "addMonths"
-	FunctionDayCount      = "dayCount"
-
-	FunctionDecision = "decision"
-	FunctionReason   = "reason"
-	FunctionFailIf   = "failIf"
-	FunctionGrade    = "grade"
 )
 
 var (
@@ -206,6 +164,9 @@ func (p *Parser) ParseStatements() (ExpressionNode, error) {
 		p.consumeStatementSeparator()
 	}
 
+	if len(statements) == 0 {
+		return nil, p.addExpectedError("empty expression", p.getCurrentToken(), expectedExpression)
+	}
 	if len(statements) == 1 {
 		return statements[0], nil
 	}

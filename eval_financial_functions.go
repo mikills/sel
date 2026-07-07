@@ -2,7 +2,7 @@ package sel
 
 import "fmt"
 
-func evaluateDecimalFunction(node *FunctionCallNode, context map[string]Value) (*EvaluationResult, error) {
+func evaluateDecimalFunction(node *FunctionCallNode, context *evalState) (*EvaluationResult, error) {
 	if len(node.Arguments) != 1 {
 		return nil, fmt.Errorf("decimal function requires exactly 1 argument")
 	}
@@ -14,10 +14,11 @@ func evaluateDecimalFunction(node *FunctionCallNode, context map[string]Value) (
 	if err != nil {
 		return nil, err
 	}
-	return newEvaluationResult(ValueTypeDecimal, decimal), nil
+	decimalResult := newEvaluationResult(ValueTypeDecimal, decimal)
+	return decimalResult, enforceResultDecimalBits(context, decimalResult)
 }
 
-func evaluateMoneyFunction(node *FunctionCallNode, context map[string]Value) (*EvaluationResult, error) {
+func evaluateMoneyFunction(node *FunctionCallNode, context *evalState) (*EvaluationResult, error) {
 	if len(node.Arguments) != 2 {
 		return nil, fmt.Errorf("money function requires exactly 2 arguments (amount, currency)")
 	}
@@ -41,10 +42,11 @@ func evaluateMoneyFunction(node *FunctionCallNode, context map[string]Value) (*E
 	if err != nil {
 		return nil, err
 	}
-	return newEvaluationResult(ValueTypeMoney, money), nil
+	moneyResult := newEvaluationResult(ValueTypeMoney, money)
+	return moneyResult, enforceResultDecimalBits(context, moneyResult)
 }
 
-func evaluateAmountFunction(node *FunctionCallNode, context map[string]Value) (*EvaluationResult, error) {
+func evaluateAmountFunction(node *FunctionCallNode, context *evalState) (*EvaluationResult, error) {
 	money, err := singleMoneyArgument(node, context, FunctionAmount)
 	if err != nil {
 		return nil, err
@@ -52,7 +54,7 @@ func evaluateAmountFunction(node *FunctionCallNode, context map[string]Value) (*
 	return newEvaluationResult(ValueTypeDecimal, money.Amount), nil
 }
 
-func evaluateCurrencyFunction(node *FunctionCallNode, context map[string]Value) (*EvaluationResult, error) {
+func evaluateCurrencyFunction(node *FunctionCallNode, context *evalState) (*EvaluationResult, error) {
 	money, err := singleMoneyArgument(node, context, FunctionCurrency)
 	if err != nil {
 		return nil, err
@@ -60,33 +62,37 @@ func evaluateCurrencyFunction(node *FunctionCallNode, context map[string]Value) 
 	return newEvaluationResult(ValueTypeString, money.Currency), nil
 }
 
-func evaluateRoundFunction(node *FunctionCallNode, context map[string]Value) (*EvaluationResult, error) {
+func evaluateRoundFunction(node *FunctionCallNode, context *evalState) (*EvaluationResult, error) {
 	return evaluateRoundingFunction(node, context, FunctionRound, RoundHalfAwayFromZero)
 }
 
-func evaluateFloorFunction(node *FunctionCallNode, context map[string]Value) (*EvaluationResult, error) {
+func evaluateFloorFunction(node *FunctionCallNode, context *evalState) (*EvaluationResult, error) {
 	return evaluateRoundingFunction(node, context, FunctionFloor, RoundFloor)
 }
 
-func evaluateCeilFunction(node *FunctionCallNode, context map[string]Value) (*EvaluationResult, error) {
+func evaluateCeilFunction(node *FunctionCallNode, context *evalState) (*EvaluationResult, error) {
 	return evaluateRoundingFunction(node, context, FunctionCeil, RoundCeil)
 }
 
-func evaluateBankersRoundFunction(node *FunctionCallNode, context map[string]Value) (*EvaluationResult, error) {
+func evaluateBankersRoundFunction(node *FunctionCallNode, context *evalState) (*EvaluationResult, error) {
 	return evaluateRoundingFunction(node, context, FunctionBankers, RoundHalfEven)
 }
 
-func evaluateRoundUpFunction(node *FunctionCallNode, context map[string]Value) (*EvaluationResult, error) {
+func evaluateRoundUpFunction(node *FunctionCallNode, context *evalState) (*EvaluationResult, error) {
 	return evaluateRoundingFunction(node, context, FunctionRoundUp, RoundAwayFromZero)
 }
 
-func evaluateRoundDownFunction(node *FunctionCallNode, context map[string]Value) (*EvaluationResult, error) {
+func evaluateRoundDownFunction(node *FunctionCallNode, context *evalState) (*EvaluationResult, error) {
 	return evaluateRoundingFunction(node, context, FunctionRoundDown, RoundTowardZero)
 }
 
+// maxRoundingPlaces bounds the 10^places rational built during rounding; far
+// beyond any legitimate precision, far below memory-exhaustion territory.
+const maxRoundingPlaces = 10_000
+
 func evaluateRoundingFunction(
 	node *FunctionCallNode,
-	context map[string]Value,
+	context *evalState,
 	functionName string,
 	mode RoundingMode,
 ) (*EvaluationResult, error) {
@@ -101,7 +107,15 @@ func evaluateRoundingFunction(
 	if err != nil {
 		return nil, err
 	}
-	return roundEvaluationResult(valueResult, int(places), mode)
+	// Rounding to p places builds a 10^p rational; unbounded p is a memory bomb.
+	if places > maxRoundingPlaces {
+		return nil, diagnosticError(CodeInvalidArgument, fmt.Sprintf("%s places must be at most %d", functionName, maxRoundingPlaces))
+	}
+	rounded, err := roundEvaluationResult(valueResult, int(places), mode)
+	if err != nil {
+		return nil, err
+	}
+	return rounded, enforceResultDecimalBits(context, rounded)
 }
 
 func roundEvaluationResult(result *EvaluationResult, places int, mode RoundingMode) (*EvaluationResult, error) {
@@ -120,7 +134,7 @@ func roundEvaluationResult(result *EvaluationResult, places int, mode RoundingMo
 	return newEvaluationResult(ValueTypeDecimal, decimal.Round(places, mode)), nil
 }
 
-func integerArgument(argument ExpressionNode, context map[string]Value) (int64, error) {
+func integerArgument(argument ExpressionNode, context *evalState) (int64, error) {
 	result, err := argument.Evaluate(context)
 	if err != nil {
 		return 0, err
@@ -131,7 +145,7 @@ func integerArgument(argument ExpressionNode, context map[string]Value) (int64, 
 	return toInt(result.Value)
 }
 
-func singleMoneyArgument(node *FunctionCallNode, context map[string]Value, functionName string) (Money, error) {
+func singleMoneyArgument(node *FunctionCallNode, context *evalState, functionName string) (Money, error) {
 	if len(node.Arguments) != 1 {
 		return Money{}, fmt.Errorf("%s function requires exactly 1 money argument", functionName)
 	}

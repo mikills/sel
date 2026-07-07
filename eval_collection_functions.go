@@ -1,10 +1,13 @@
 package sel
 
-import "maps"
+import (
+	"fmt"
+	"maps"
+)
 
 const collectionContextExtraBindings = argCountThree
 
-func evaluateMapFunction(node *FunctionCallNode, context map[string]Value) (*EvaluationResult, error) {
+func evaluateMapFunction(node *FunctionCallNode, context *evalState) (*EvaluationResult, error) {
 	if err := requireArgumentCount(node, FunctionMap, 2); err != nil {
 		return nil, err
 	}
@@ -13,10 +16,11 @@ func evaluateMapFunction(node *FunctionCallNode, context map[string]Value) (*Eva
 		return nil, err
 	}
 	result := make([]any, 0, len(items))
-	itemContext := collectionItemContext(context)
+	itemScope := collectionItemContext(context)
+	itemState := context.withScope(itemScope)
 	for index, item := range items {
-		setCollectionItemContext(itemContext, context, item, index)
-		value, err := node.Arguments[1].Evaluate(itemContext)
+		setCollectionItemContext(itemScope, context.scope, item, index)
+		value, err := node.Arguments[1].Evaluate(itemState)
 		if err != nil {
 			return nil, err
 		}
@@ -25,7 +29,7 @@ func evaluateMapFunction(node *FunctionCallNode, context map[string]Value) (*Eva
 	return newEvaluationResult(ValueTypeArray, result), nil
 }
 
-func evaluateReduceFunction(node *FunctionCallNode, context map[string]Value) (*EvaluationResult, error) {
+func evaluateReduceFunction(node *FunctionCallNode, context *evalState) (*EvaluationResult, error) {
 	if err := requireArgumentCount(node, FunctionReduce, argCountThree); err != nil {
 		return nil, err
 	}
@@ -37,11 +41,12 @@ func evaluateReduceFunction(node *FunctionCallNode, context map[string]Value) (*
 	if err != nil {
 		return nil, err
 	}
-	itemContext := collectionItemContext(context)
+	itemScope := collectionItemContext(context)
+	itemState := context.withScope(itemScope)
 	for index, item := range items {
-		setCollectionItemContext(itemContext, context, item, index)
-		itemContext["acc"] = Value{Type: accumulator.Type, Value: accumulator.Value}
-		accumulator, err = node.Arguments[2].Evaluate(itemContext)
+		setCollectionItemContext(itemScope, context.scope, item, index)
+		itemScope["acc"] = Value{Type: accumulator.Type, Value: accumulator.Value}
+		accumulator, err = node.Arguments[2].Evaluate(itemState)
 		if err != nil {
 			return nil, err
 		}
@@ -49,7 +54,7 @@ func evaluateReduceFunction(node *FunctionCallNode, context map[string]Value) (*
 	return accumulator, nil
 }
 
-func evaluateCountFunction(node *FunctionCallNode, context map[string]Value) (*EvaluationResult, error) {
+func evaluateCountFunction(node *FunctionCallNode, context *evalState) (*EvaluationResult, error) {
 	if err := requireArgumentCount(node, FunctionCount, 2); err != nil {
 		return nil, err
 	}
@@ -58,10 +63,11 @@ func evaluateCountFunction(node *FunctionCallNode, context map[string]Value) (*E
 		return nil, err
 	}
 	count := int64(0)
-	itemContext := collectionItemContext(context)
+	itemScope := collectionItemContext(context)
+	itemState := context.withScope(itemScope)
 	for index, item := range items {
-		setCollectionItemContext(itemContext, context, item, index)
-		keep, err := evaluateFilterPredicate(node.Arguments[1], itemContext)
+		setCollectionItemContext(itemScope, context.scope, item, index)
+		keep, err := evaluateFilterPredicate(node.Arguments[1], itemState)
 		if err != nil {
 			return nil, err
 		}
@@ -72,15 +78,15 @@ func evaluateCountFunction(node *FunctionCallNode, context map[string]Value) (*E
 	return newEvaluationResult(ValueTypeInteger, count), nil
 }
 
-func evaluateAnyFunction(node *FunctionCallNode, context map[string]Value) (*EvaluationResult, error) {
+func evaluateAnyFunction(node *FunctionCallNode, context *evalState) (*EvaluationResult, error) {
 	return evaluateQuantifierFunction(node, context, true)
 }
 
-func evaluateAllFunction(node *FunctionCallNode, context map[string]Value) (*EvaluationResult, error) {
+func evaluateAllFunction(node *FunctionCallNode, context *evalState) (*EvaluationResult, error) {
 	return evaluateQuantifierFunction(node, context, false)
 }
 
-func evaluateQuantifierFunction(node *FunctionCallNode, context map[string]Value, anyMode bool) (*EvaluationResult, error) {
+func evaluateQuantifierFunction(node *FunctionCallNode, context *evalState, anyMode bool) (*EvaluationResult, error) {
 	functionName := FunctionAll
 	if anyMode {
 		functionName = FunctionAny
@@ -92,10 +98,11 @@ func evaluateQuantifierFunction(node *FunctionCallNode, context map[string]Value
 	if err != nil {
 		return nil, err
 	}
-	itemContext := collectionItemContext(context)
+	itemScope := collectionItemContext(context)
+	itemState := context.withScope(itemScope)
 	for index, item := range items {
-		setCollectionItemContext(itemContext, context, item, index)
-		keep, err := evaluateFilterPredicate(node.Arguments[1], itemContext)
+		setCollectionItemContext(itemScope, context.scope, item, index)
+		keep, err := evaluateFilterPredicate(node.Arguments[1], itemState)
 		if err != nil {
 			return nil, err
 		}
@@ -109,20 +116,28 @@ func evaluateQuantifierFunction(node *FunctionCallNode, context map[string]Value
 	return newEvaluationResult(ValueTypeBool, !anyMode), nil
 }
 
-func evaluateWeightedSumFunction(node *FunctionCallNode, context map[string]Value) (*EvaluationResult, error) {
+func evaluateWeightedSumFunction(node *FunctionCallNode, context *evalState) (*EvaluationResult, error) {
 	return evaluateDotProductLike(node, context, FunctionWeightedSum)
 }
 
-func evaluateDotFunction(node *FunctionCallNode, context map[string]Value) (*EvaluationResult, error) {
+func evaluateDotFunction(node *FunctionCallNode, context *evalState) (*EvaluationResult, error) {
 	return evaluateDotProductLike(node, context, FunctionDot)
 }
 
-func evaluateDotProductLike(node *FunctionCallNode, context map[string]Value, functionName string) (*EvaluationResult, error) {
+func evaluateDotProductLike(node *FunctionCallNode, context *evalState, functionName string) (*EvaluationResult, error) {
 	if err := requireArgumentCount(node, functionName, 2); err != nil {
 		return nil, err
 	}
 	left, right, err := pairedNumericArrays(node, context, functionName)
 	if err != nil {
+		return nil, err
+	}
+	// dot and weightedSum are exact by contract: float operands must be bridged
+	// explicitly with decimal(x) rather than silently coerced.
+	if err := rejectFloatElements(left, functionName); err != nil {
+		return nil, err
+	}
+	if err := rejectFloatElements(right, functionName); err != nil {
 		return nil, err
 	}
 	total := decimalFromInt(0)
@@ -140,7 +155,7 @@ func evaluateDotProductLike(node *FunctionCallNode, context map[string]Value, fu
 	return decimalResult(total), nil
 }
 
-func pairedNumericArrays(node *FunctionCallNode, context map[string]Value, functionName string) ([]any, []any, error) {
+func pairedNumericArrays(node *FunctionCallNode, context *evalState, functionName string) ([]any, []any, error) {
 	left, err := evaluatedArrayArgument(node, context, 0, functionName+" function requires first array")
 	if err != nil {
 		return nil, nil, err
@@ -155,17 +170,29 @@ func pairedNumericArrays(node *FunctionCallNode, context map[string]Value, funct
 	return left, right, nil
 }
 
+func rejectFloatElements(items []any, functionName string) error {
+	for _, item := range items {
+		if getValueType(item) == ValueTypeFloat {
+			return diagnosticError(
+				CodeTypeMismatch,
+				fmt.Sprintf("%s cannot operate on float; convert with decimal(x)", functionName),
+			)
+		}
+	}
+	return nil
+}
+
 func errMismatchedArrayLengths(functionName string) error {
 	return &ExpressionError{Type: ErrSyntaxError, Message: functionName + " arrays must have the same length"}
 }
 
-func collectionItemContext(context map[string]Value) map[string]Value {
-	return make(map[string]Value, len(context)+collectionContextExtraBindings)
+func collectionItemContext(context *evalState) map[string]Value {
+	return make(map[string]Value, len(context.scope)+collectionContextExtraBindings)
 }
 
-func setCollectionItemContext(itemContext, context map[string]Value, item any, index int) {
-	clear(itemContext)
-	maps.Copy(itemContext, context)
-	itemContext["item"] = Value{Type: getValueType(item), Value: item}
-	itemContext["index"] = Value{Type: ValueTypeInteger, Value: int64(index)}
+func setCollectionItemContext(itemScope, parentScope map[string]Value, item any, index int) {
+	clear(itemScope)
+	maps.Copy(itemScope, parentScope)
+	itemScope["item"] = Value{Type: getValueType(item), Value: item}
+	itemScope["index"] = Value{Type: ValueTypeInteger, Value: int64(index)}
 }

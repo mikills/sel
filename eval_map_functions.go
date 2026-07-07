@@ -2,7 +2,7 @@ package sel
 
 import "fmt"
 
-func evaluateGetFunction(node *FunctionCallNode, context map[string]Value) (*EvaluationResult, error) {
+func evaluateGetFunction(node *FunctionCallNode, context *evalState) (*EvaluationResult, error) {
 	if len(node.Arguments) != argCountThree {
 		return nil, fmt.Errorf("get function requires exactly 3 arguments (map, key, and default value)")
 	}
@@ -23,7 +23,7 @@ func evaluateGetFunction(node *FunctionCallNode, context map[string]Value) (*Eva
 	return node.Arguments[2].Evaluate(context)
 }
 
-func evaluatedMapArgument(argument ExpressionNode, context map[string]Value) (map[string]any, error) {
+func evaluatedMapArgument(argument ExpressionNode, context *evalState) (map[string]any, error) {
 	result, err := argument.Evaluate(context)
 	if err != nil {
 		return nil, err
@@ -39,7 +39,7 @@ func evaluatedMapArgument(argument ExpressionNode, context map[string]Value) (ma
 	return mapValue, nil
 }
 
-func evaluatedStringArgument(argument ExpressionNode, context map[string]Value) (string, error) {
+func evaluatedStringArgument(argument ExpressionNode, context *evalState) (string, error) {
 	result, err := argument.Evaluate(context)
 	if err != nil {
 		return "", err

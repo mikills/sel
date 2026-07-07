@@ -2,14 +2,59 @@ package sel
 
 import "fmt"
 
-const runtimeContextKey = "\x00sel.runtime"
-
+// Limits bounds the resources a single program may consume. A zero-value field
+// means "use the DefaultLimits value"; a negative field means "explicitly
+// unlimited". Resolution happens once, at Compile time, via resolveLimits.
 type Limits struct {
 	MaxExpressionLength int
 	MaxDepth            int
 	MaxCollectionItems  int
 	MaxEvaluationSteps  int
+	MaxCallDepth        int
 	MaxTraceSteps       int
+	MaxDecimalBits      int
+}
+
+// DefaultLimits returns the sane defaults applied when a limit field is left at
+// its zero value. They are intentionally generous enough for realistic finance
+// expressions while still bounding pathological or adversarial input.
+func DefaultLimits() Limits {
+	return Limits{
+		MaxExpressionLength: 32_768,
+		MaxDepth:            128,
+		MaxCollectionItems:  10_000,
+		MaxEvaluationSteps:  1_000_000,
+		MaxCallDepth:        64,
+		MaxTraceSteps:       10_000,
+		MaxDecimalBits:      4096,
+	}
+}
+
+// resolveLimits applies the zero-means-default / negative-means-unlimited
+// contract, producing a concrete Limits where 0 always means "unlimited" for
+// the runtime checks.
+func resolveLimits(limits Limits) Limits {
+	defaults := DefaultLimits()
+	return Limits{
+		MaxExpressionLength: resolveLimit(limits.MaxExpressionLength, defaults.MaxExpressionLength),
+		MaxDepth:            resolveLimit(limits.MaxDepth, defaults.MaxDepth),
+		MaxCollectionItems:  resolveLimit(limits.MaxCollectionItems, defaults.MaxCollectionItems),
+		MaxEvaluationSteps:  resolveLimit(limits.MaxEvaluationSteps, defaults.MaxEvaluationSteps),
+		MaxCallDepth:        resolveLimit(limits.MaxCallDepth, defaults.MaxCallDepth),
+		MaxTraceSteps:       resolveLimit(limits.MaxTraceSteps, defaults.MaxTraceSteps),
+		MaxDecimalBits:      resolveLimit(limits.MaxDecimalBits, defaults.MaxDecimalBits),
+	}
+}
+
+func resolveLimit(value, fallback int) int {
+	switch {
+	case value == 0:
+		return fallback
+	case value < 0:
+		return 0
+	default:
+		return value
+	}
 }
 
 type LimitError struct {
@@ -21,10 +66,6 @@ type LimitError struct {
 
 func (e LimitError) Error() string {
 	return fmt.Sprintf("%s: %s (limit=%d actual=%d)", e.Code, e.Message, e.Limit, e.Actual)
-}
-
-type runtimeState struct {
-	limits Limits
 }
 
 func validateExpressionLength(expression string, limits Limits) error {
@@ -50,40 +91,6 @@ func validateProgramLimits(expr ExpressionNode, limits Limits) error {
 
 func limitExceeded(message string, limit, actual int) error {
 	return LimitError{Code: CodeLimitExceeded, Message: message, Limit: limit, Actual: actual}
-}
-
-func attachRuntimeState(context map[string]Value, limits Limits) map[string]Value {
-	if context == nil {
-		context = make(map[string]Value)
-	}
-	if limits == (Limits{}) {
-		return context
-	}
-	context[runtimeContextKey] = Value{Type: ValueTypeMap, Value: &runtimeState{limits: limits}}
-	return context
-}
-
-func runtimeLimits(context map[string]Value) (Limits, bool) {
-	if context == nil {
-		return Limits{}, false
-	}
-	value, ok := context[runtimeContextKey]
-	if !ok {
-		return Limits{}, false
-	}
-	state, ok := value.Value.(*runtimeState)
-	if !ok || state == nil {
-		return Limits{}, false
-	}
-	return state.limits, true
-}
-
-func enforceCollectionLimit(context map[string]Value, count int) error {
-	limits, ok := runtimeLimits(context)
-	if !ok || limits.MaxCollectionItems <= 0 || count <= limits.MaxCollectionItems {
-		return nil
-	}
-	return limitExceeded("collection iteration limit exceeded", limits.MaxCollectionItems, count)
 }
 
 type astStats struct {

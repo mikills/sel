@@ -2,16 +2,66 @@ package sel
 
 import "fmt"
 
-func evaluateDecimalOrMoneyBinary(left, right *EvaluationResult, op TokenType) (*EvaluationResult, bool, error) {
+// evaluateDecimalOrMoneyBinaryLimited performs decimal/money arithmetic and
+// enforces MaxDecimalBits on the produced value; a nil or unlimited state
+// skips the check.
+func evaluateDecimalOrMoneyBinaryLimited(state *evalState, left, right *EvaluationResult, op TokenType) (*EvaluationResult, bool, error) {
 	if left.Type == ValueTypeMoney || right.Type == ValueTypeMoney {
+		if err := rejectFloatMix(left, right); err != nil {
+			return nil, true, err
+		}
 		result, err := evaluateMoneyBinary(left, right, op)
-		return result, true, err
+		return result, true, firstError(err, enforceResultDecimalBits(state, result))
 	}
 	if left.Type == ValueTypeDecimal || right.Type == ValueTypeDecimal {
+		if err := rejectFloatMix(left, right); err != nil {
+			return nil, true, err
+		}
 		result, err := evaluateDecimalBinary(left, right, op)
-		return result, true, err
+		return result, true, firstError(err, enforceResultDecimalBits(state, result))
 	}
 	return nil, false, nil
+}
+
+// rejectFloatMix forbids implicit float mixing with the exact decimal/money
+// domain; bridge explicitly with decimal(x).
+func rejectFloatMix(left, right *EvaluationResult) error {
+	if left.Type == ValueTypeFloat || right.Type == ValueTypeFloat {
+		return diagnosticError(
+			CodeTypeMismatch,
+			"cannot mix float with decimal or money; convert with decimal(x)",
+		)
+	}
+	return nil
+}
+
+// enforceResultDecimalBits applies MaxDecimalBits to a decimal or money result.
+// It is safe to call with a nil state or nil result.
+func enforceResultDecimalBits(state *evalState, result *EvaluationResult) error {
+	if state == nil || result == nil {
+		return nil
+	}
+	maxBits := state.shared.limits.MaxDecimalBits
+	switch result.Type {
+	case ValueTypeDecimal:
+		if decimal, ok := decimalValue(result.Value); ok {
+			return checkDecimalBits(decimal, maxBits)
+		}
+	case ValueTypeMoney:
+		if money, ok := result.Value.(Money); ok {
+			return checkDecimalBits(money.Amount, maxBits)
+		}
+	}
+	return nil
+}
+
+// firstError returns err if non-nil, otherwise enforcement: a computation error
+// takes precedence over a size check.
+func firstError(err, enforcement error) error {
+	if err != nil {
+		return err
+	}
+	return enforcement
 }
 
 func evaluateDecimalBinary(left, right *EvaluationResult, op TokenType) (*EvaluationResult, error) {
@@ -150,10 +200,16 @@ func decimalFromEvaluationResult(result *EvaluationResult) (Decimal, error) {
 
 func evaluateDecimalOrMoneyRelational(left, right *EvaluationResult, op string, pos int) (*EvaluationResult, bool, error) {
 	if left.Type == ValueTypeMoney || right.Type == ValueTypeMoney {
+		if err := rejectFloatMix(left, right); err != nil {
+			return nil, true, err
+		}
 		result, err := compareMoneyResults(left, right, op, pos)
 		return result, true, err
 	}
 	if left.Type == ValueTypeDecimal || right.Type == ValueTypeDecimal {
+		if err := rejectFloatMix(left, right); err != nil {
+			return nil, true, err
+		}
 		result, err := compareDecimalResults(left, right, op, pos)
 		return result, true, err
 	}

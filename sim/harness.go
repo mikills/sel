@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/mikills/sel"
+	"github.com/mikills/sel/finance"
 	"github.com/stretchr/testify/require"
 )
 
@@ -63,7 +64,7 @@ func (h *Harness) CreditContext() map[string]sel.Value {
 
 func (h *Harness) AssertDeterministic(expression string, schema *sel.Schema, context map[string]sel.Value) {
 	h.T.Helper()
-	program, err := sel.NewEngine(sel.WithSchema(schema), sel.WithLimits(defaultLimits())).Compile(expression)
+	program, err := finance.NewEngine(sel.WithSchema(schema), sel.WithLimits(defaultLimits())).Compile(expression)
 	require.NoError(h.T, err, "seed=%d compile failed\nexpression=%s", h.Seed, expression)
 
 	first, err := program.Evaluate(cloneContext(context))
@@ -75,7 +76,7 @@ func (h *Harness) AssertDeterministic(expression string, schema *sel.Schema, con
 
 func (h *Harness) AssertDecisionPayload(expression string, schema *sel.Schema, context map[string]sel.Value) {
 	h.T.Helper()
-	program, err := sel.NewEngine(sel.WithSchema(schema), sel.WithLimits(defaultLimits())).Compile(expression)
+	program, err := finance.NewEngine(sel.WithSchema(schema), sel.WithLimits(defaultLimits())).Compile(expression)
 	require.NoError(h.T, err, "seed=%d compile failed\nexpression=%s", h.Seed, expression)
 
 	result, err := program.Evaluate(cloneContext(context))
@@ -89,7 +90,7 @@ func (h *Harness) AssertDecisionPayload(expression string, schema *sel.Schema, c
 
 func (h *Harness) AssertSchemaFailure(expression string, schema *sel.Schema, code string) {
 	h.T.Helper()
-	_, err := sel.CompileWithSchema(expression, schema)
+	_, err := finance.NewEngine(sel.WithSchema(schema)).Compile(expression)
 	h.RequireValidationCode(err, code, "schema failure", expression)
 }
 
@@ -117,7 +118,7 @@ func (h *Harness) AssertSyntaxFailure(expression string) {
 
 func (h *Harness) AssertRuntimeDiagnostic(expression string, context map[string]sel.Value, code string) {
 	h.T.Helper()
-	program, err := sel.NewEngine(sel.WithLimits(defaultLimits())).Compile(expression)
+	program, err := finance.NewEngine(sel.WithLimits(defaultLimits())).Compile(expression)
 	require.NoError(h.T, err, "seed=%d compile failed\nexpression=%s", h.Seed, expression)
 	_, err = program.Evaluate(cloneContext(context))
 	require.Error(h.T, err, "seed=%d expected runtime diagnostic code=%s expression=%s", h.Seed, code, expression)
@@ -128,7 +129,7 @@ func (h *Harness) AssertRuntimeDiagnostic(expression string, context map[string]
 
 func (h *Harness) AssertLimitFailure(expression string, context map[string]sel.Value, limits sel.Limits) {
 	h.T.Helper()
-	program, err := sel.NewEngine(sel.WithLimits(limits)).Compile(expression)
+	program, err := finance.NewEngine(sel.WithLimits(limits)).Compile(expression)
 	if err == nil {
 		_, err = program.Evaluate(cloneContext(context))
 	}
@@ -140,7 +141,7 @@ func (h *Harness) AssertLimitFailure(expression string, context map[string]sel.V
 
 func (h *Harness) AssertTraceReplay(expression string, schema *sel.Schema, context map[string]sel.Value) {
 	h.T.Helper()
-	program, err := sel.NewEngine(sel.WithSchema(schema), sel.WithLimits(defaultLimits())).Compile(expression)
+	program, err := finance.NewEngine(sel.WithSchema(schema), sel.WithLimits(defaultLimits())).Compile(expression)
 	require.NoError(h.T, err, "seed=%d compile failed\nexpression=%s", h.Seed, expression)
 	result, trace, err := program.EvaluateWithTrace(cloneContext(context))
 	require.NoError(h.T, err, "seed=%d trace evaluate failed\nexpression=%s", h.Seed, expression)

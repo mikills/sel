@@ -1,47 +1,40 @@
 package sel
 
-import "errors"
+import (
+	"context"
+	"errors"
+)
 
-func Evaluate(parser *Parser, expression string, context map[string]Value) (*EvaluationResult, error) {
+// Evaluate parses and evaluates expression under DefaultLimits. The caller's
+// variable map is never mutated.
+func Evaluate(parser *Parser, expression string, vars map[string]Value) (*EvaluationResult, error) {
 	if expression == "" {
 		return nil, errors.New("empty expression provided")
 	}
 
+	expr, err := expressionFor(parser, expression)
+	if err != nil {
+		return nil, err
+	}
+	return evaluateExpressionNode(expr, vars)
+}
+
+func expressionFor(parser *Parser, expression string) (ExpressionNode, error) {
 	if parser == nil {
-		lexer := NewLexer(expression)
-		var err error
-		parser, err = NewParser(lexer)
+		newParser, err := NewParser(NewLexer(expression))
 		if err != nil {
 			return nil, err
 		}
-		return evaluateParsedExpression(parser, context)
+		return newParser.Parse()
 	}
-
-	expr, err := parser.expressionForEvaluation()
-	if err != nil {
-		return nil, err
-	}
-
-	return evaluateExpressionNode(expr, context)
+	return parser.expressionForEvaluation()
 }
 
-func evaluateParsedExpression(parser *Parser, context map[string]Value) (*EvaluationResult, error) {
-	expr, err := parser.Parse()
-	if err != nil {
-		return nil, err
-	}
-	return evaluateExpressionNode(expr, context)
+func evaluateExpressionNode(expr ExpressionNode, vars map[string]Value) (*EvaluationResult, error) {
+	return evaluateExpressionNodeWithLimits(expr, vars, DefaultLimits())
 }
 
-func evaluateExpressionNode(expr ExpressionNode, context map[string]Value) (*EvaluationResult, error) {
-	return evaluateExpressionNodeWithLimits(expr, context, Limits{})
-}
-
-func evaluateExpressionNodeWithLimits(expr ExpressionNode, context map[string]Value, limits Limits) (*EvaluationResult, error) {
-	context = attachRuntimeState(context, limits)
-	result, err := expr.Evaluate(context)
-	if err != nil {
-		return nil, err
-	}
-	return result, nil
+func evaluateExpressionNodeWithLimits(expr ExpressionNode, vars map[string]Value, limits Limits) (*EvaluationResult, error) {
+	state := newEvalState(copyEvaluationContext(vars), resolveLimits(limits), context.Background(), nil)
+	return expr.Evaluate(state)
 }

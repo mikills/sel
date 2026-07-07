@@ -1,0 +1,57 @@
+=== diago audit ===
+target: ./...
+overall pass: true
+
+--- summary ---
+checks: passed=3 failed=0
+ast findings: 7
+by severity:
+  high                         2
+  medium                       5
+by rule:
+  defer-in-loop                1
+  goroutine-in-loop            1
+  background-context           4
+  large-package                1
+critical/high findings:
+  goroutine-in-loop [high] runtime_safety_test.go:102 TestConcurrency goroutine launched inside loop
+  defer-in-loop [high] runtime_safety_test.go:103 TestConcurrency defer inside loop can delay resource release
+recommendations:
+  defer-in-loop [high/high] Move the loop body into a helper or close explicitly so resources are released each iteration. (1 findings)
+    symbols: TestConcurrency
+  goroutine-in-loop [high/medium] Check loop variable capture and use bounded concurrency with context cancellation. (1 findings)
+    symbols: TestConcurrency
+  background-context [medium/medium] Use caller-provided context instead of creating a root context inside library/service code. (4 findings)
+    symbols: newEvalState, evaluateExpressionNodeWithLimits, *Program.Evaluate, *Program.EvaluateWithTrace
+  large-package [medium/medium] Split large packages by responsibility or internal subdomain. (1 findings)
+
+--- test [PASS] ---
+$ go test ./...
+ok  	github.com/mikills/sel	(cached)
+ok  	github.com/mikills/sel/finance	(cached)
+ok  	github.com/mikills/sel/finance/calc	(cached)
+ok  	github.com/mikills/sel/sim	(cached)
+
+--- vet [PASS] ---
+$ go vet ./...
+(no output)
+
+--- ast [PASS] ---
+$ native ast analysis
+ast findings: 7 (critical=0, high=2)
+background-context [medium] eval_state.go:33 newEvalState context.Background/TODO used inside function
+background-context [medium] evaluate.go:38 evaluateExpressionNodeWithLimits context.Background/TODO used inside function
+background-context [medium] program.go:104 *Program.Evaluate context.Background/TODO used inside function
+background-context [medium] trace.go:38 *Program.EvaluateWithTrace context.Background/TODO used inside function
+goroutine-in-loop [high] runtime_safety_test.go:102 TestConcurrency goroutine launched inside loop
+defer-in-loop [high] runtime_safety_test.go:103 TestConcurrency defer inside loop can delay resource release
+large-package [medium] /Users/jimmy/Documents/start_up/sel:1  package has 31 files and 502 funcs
+
+--- ast findings ---
+large-package [medium] .:1  package has 31 files and 502 funcs
+background-context [medium] eval_state.go:33 newEvalState context.Background/TODO used inside function
+background-context [medium] evaluate.go:38 evaluateExpressionNodeWithLimits context.Background/TODO used inside function
+background-context [medium] program.go:104 *Program.Evaluate context.Background/TODO used inside function
+goroutine-in-loop [high] runtime_safety_test.go:102 TestConcurrency goroutine launched inside loop
+defer-in-loop [high] runtime_safety_test.go:103 TestConcurrency defer inside loop can delay resource release
+background-context [medium] trace.go:38 *Program.EvaluateWithTrace context.Background/TODO used inside function

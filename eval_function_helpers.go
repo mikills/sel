@@ -1,12 +1,14 @@
 package sel
 
-import "fmt"
+import (
+	"fmt"
+	"math"
+)
 
 const (
 	argCountOne   = 1
 	argCountTwo   = 2
 	argCountThree = argCountOne + argCountTwo
-	argCountFour  = argCountTwo + argCountTwo
 )
 
 func requireArgumentCount(node *FunctionCallNode, functionName string, want int) error {
@@ -16,42 +18,14 @@ func requireArgumentCount(node *FunctionCallNode, functionName string, want int)
 	return nil
 }
 
-func requireArgumentRange(node *FunctionCallNode, functionName string, min, max int) error {
-	count := len(node.Arguments)
-	if count < min || count > max {
-		return diagnosticError(CodeInvalidArgument, fmt.Sprintf("%s function requires between %d and %d arguments", functionName, min, max))
-	}
-	return nil
-}
-
-func evaluatedArgument(node *FunctionCallNode, context map[string]Value, index int) (*EvaluationResult, error) {
+func evaluatedArgument(node *FunctionCallNode, context *evalState, index int) (*EvaluationResult, error) {
 	if index < 0 || index >= len(node.Arguments) {
 		return nil, fmt.Errorf("argument index %d out of range", index)
 	}
 	return node.Arguments[index].Evaluate(context)
 }
 
-func decimalArgument(node *FunctionCallNode, context map[string]Value, index int, name string) (Decimal, error) {
-	result, err := evaluatedArgument(node, context, index)
-	if err != nil {
-		return Decimal{}, err
-	}
-	decimal, err := decimalFromAny(result.Value)
-	if err != nil {
-		return Decimal{}, fmt.Errorf("%s must be numeric: %w", name, err)
-	}
-	return decimal, nil
-}
-
-func floatArgument(node *FunctionCallNode, context map[string]Value, index int, name string) (float64, error) {
-	decimal, err := decimalArgument(node, context, index, name)
-	if err != nil {
-		return 0, err
-	}
-	return decimalFloat64(decimal), nil
-}
-
-func integerFunctionArgument(node *FunctionCallNode, context map[string]Value, index int, name string) (int64, error) {
+func integerFunctionArgument(node *FunctionCallNode, context *evalState, index int, name string) (int64, error) {
 	result, err := evaluatedArgument(node, context, index)
 	if err != nil {
 		return 0, err
@@ -62,55 +36,18 @@ func integerFunctionArgument(node *FunctionCallNode, context map[string]Value, i
 	return toInt(result.Value)
 }
 
-func stringFunctionArgument(node *FunctionCallNode, context map[string]Value, index int, name string) (string, error) {
-	result, err := evaluatedArgument(node, context, index)
-	if err != nil {
-		return "", err
-	}
-	value, ok := result.Value.(string)
-	if result.Type != ValueTypeString || !ok {
-		return "", diagnosticError(CodeTypeMismatch, fmt.Sprintf("%s must be a string", name))
-	}
-	return value, nil
-}
-
-func boolFunctionArgument(node *FunctionCallNode, context map[string]Value, index int, name string) (bool, error) {
-	result, err := evaluatedArgument(node, context, index)
-	if err != nil {
-		return false, err
-	}
-	value, err := toBool(result)
-	if err != nil {
-		return false, fmt.Errorf("%s must be boolean-compatible: %w", name, err)
-	}
-	return value, nil
-}
-
-func decimalFloat64(decimal Decimal) float64 {
-	value, _ := decimal.rat().Float64()
-	return value
-}
-
-func decimalResultFromFloat(value float64) (*EvaluationResult, error) {
-	decimal, err := decimalFromFloat(value)
-	if err != nil {
-		return nil, err
-	}
-	return newEvaluationResult(ValueTypeDecimal, decimal), nil
-}
-
 func decimalResult(value Decimal) *EvaluationResult {
 	return newEvaluationResult(ValueTypeDecimal, value)
 }
 
-func moneyOrDecimalResult(source *EvaluationResult, amount Decimal) (*EvaluationResult, error) {
-	if source.Type != ValueTypeMoney {
-		return decimalResult(amount), nil
+// requireFiniteFloat rejects NaN and infinities so a non-finite float result
+// never escapes SEL as a value; it backstops NewDecimalValueFromFloat.
+func requireFiniteFloat(value float64) error {
+	if math.IsNaN(value) {
+		return diagnosticError(CodeInvalidArgument, "result is undefined (NaN); check function arguments are in a valid domain")
 	}
-	money, ok := source.Value.(Money)
-	if !ok {
-		return nil, fmt.Errorf(errTypeAssertionMoney)
+	if math.IsInf(value, 0) {
+		return diagnosticError(CodeInvalidArgument, "result overflowed to infinity; check function arguments")
 	}
-	money.Amount = amount
-	return newEvaluationResult(ValueTypeMoney, money), nil
+	return nil
 }

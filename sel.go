@@ -29,9 +29,11 @@ const (
 	CodeUnknownFunction  = "UNKNOWN_FUNCTION"
 	CodeTypeMismatch     = "TYPE_MISMATCH"
 	CodeInvalidArgument  = "INVALID_ARGUMENT"
+	CodeNumericOverflow  = "NUMERIC_OVERFLOW"
 	CodeInvalidFunction  = "INVALID_FUNCTION"
 	CodeLimitExceeded    = "LIMIT_EXCEEDED"
 	CodeCurrencyMismatch = "CURRENCY_MISMATCH"
+	CodeCancelled        = "CANCELLED"
 )
 
 type (

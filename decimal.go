@@ -86,11 +86,59 @@ func decimalFromInteger(value any) (Decimal, bool) {
 	return Decimal{}, false
 }
 
+// bitLen reports the size of the underlying rational as the larger of its
+// numerator and denominator bit lengths. Exact rationals stay correct under
+// repeated multiply/divide, but their numerator and denominator can grow
+// without bound; bitLen is the metric bounded by Limits.MaxDecimalBits.
+func (d Decimal) bitLen() int {
+	if d.value == nil {
+		return 0
+	}
+	num := d.value.Num().BitLen()
+	den := d.value.Denom().BitLen()
+	if num > den {
+		return num
+	}
+	return den
+}
+
+// checkDecimalBits enforces Limits.MaxDecimalBits on a single decimal. A
+// non-positive maxBits means "unlimited". Exceeding the cap yields the standard
+// LIMIT_EXCEEDED LimitError so decimal growth is metered like every other
+// resource.
+func checkDecimalBits(d Decimal, maxBits int) error {
+	if maxBits <= 0 {
+		return nil
+	}
+	if bits := d.bitLen(); bits > maxBits {
+		return limitExceeded("decimal size exceeded", maxBits, bits)
+	}
+	return nil
+}
+
 func (d Decimal) rat() *big.Rat {
 	if d.value == nil {
 		return new(big.Rat)
 	}
 	return new(big.Rat).Set(d.value)
+}
+
+// Rat returns a copy of the decimal's exact rational value for plugin math that
+// operates on math/big rationals (finance rate/ratio helpers).
+func (d Decimal) Rat() *big.Rat {
+	return d.rat()
+}
+
+// NewDecimalFromRat builds a Decimal from an exact rational.
+func NewDecimalFromRat(value *big.Rat) Decimal {
+	return decimalFromRat(value)
+}
+
+func decimalFromRat(value *big.Rat) Decimal {
+	if value == nil {
+		return Decimal{value: new(big.Rat)}
+	}
+	return Decimal{value: new(big.Rat).Set(value)}
 }
 
 func (d Decimal) Add(other Decimal) Decimal {

@@ -36,18 +36,21 @@ func getPrefixParseFn(_ *Parser, token Token) prefixParseFn {
 
 func parseNumberPrefix(parser *Parser, token Token) ExpressionNode {
 	if strings.Contains(token.Value, ".") {
-		return parseFloatNode(parser, token)
+		return parseDecimalNode(parser, token)
 	}
 	return parseIntegerNode(parser, token)
 }
 
-func parseFloatNode(parser *Parser, token Token) ExpressionNode {
-	val, err := strconv.ParseFloat(token.Value, 64)
+// parseDecimalNode builds an exact Decimal literal from the source text. A
+// literal decimal point makes the value exact; the float type only enters SEL
+// through host context data or float-returning builtins.
+func parseDecimalNode(parser *Parser, token Token) ExpressionNode {
+	value, err := NewDecimalFromString(token.Value)
 	if err != nil {
-		parser.addError(ErrSyntaxError, fmt.Sprintf("invalid float: %s", token.Value), token.Pos)
+		parser.addError(ErrSyntaxError, fmt.Sprintf("invalid decimal: %s", token.Value), token.Pos)
 		return nil
 	}
-	return &FloatNode{Value: val}
+	return &DecimalNode{Value: value, Raw: token.Value}
 }
 
 func parseIntegerNode(parser *Parser, token Token) ExpressionNode {

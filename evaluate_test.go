@@ -22,9 +22,12 @@ func TestEvaluateExpression(t *testing.T) {
 		},
 		{
 			name:       "evaluate float",
-			expression: "2.4 + 3.5",
-			data:       nil,
-			expected:   EvaluationResult{Type: ValueTypeFloat, Value: float64(5.9)},
+			expression: "a + b",
+			data: map[string]Value{
+				"a": {Type: ValueTypeFloat, Value: float64(2.4)},
+				"b": {Type: ValueTypeFloat, Value: float64(3.5)},
+			},
+			expected: EvaluationResult{Type: ValueTypeFloat, Value: float64(5.9)},
 		},
 		{
 			name:       "evaluate variable",
@@ -42,9 +45,12 @@ func TestEvaluateExpression(t *testing.T) {
 		},
 		{
 			name:       "evaluate float subtraction",
-			expression: "7.5 - 2.1",
-			data:       nil,
-			expected:   EvaluationResult{Type: ValueTypeFloat, Value: float64(5.4)},
+			expression: "a - b",
+			data: map[string]Value{
+				"a": {Type: ValueTypeFloat, Value: float64(7.5)},
+				"b": {Type: ValueTypeFloat, Value: float64(2.1)},
+			},
+			expected: EvaluationResult{Type: ValueTypeFloat, Value: float64(5.4)},
 		},
 		{
 			name:       "evaluate variable subtraction",
@@ -68,9 +74,12 @@ func TestEvaluateExpression(t *testing.T) {
 		},
 		{
 			name:       "evaluate float multiplication",
-			expression: "2.5 * 4.0",
-			data:       nil,
-			expected:   EvaluationResult{Type: ValueTypeFloat, Value: float64(10.0)},
+			expression: "a * b",
+			data: map[string]Value{
+				"a": {Type: ValueTypeFloat, Value: float64(2.5)},
+				"b": {Type: ValueTypeFloat, Value: float64(4.0)},
+			},
+			expected: EvaluationResult{Type: ValueTypeFloat, Value: float64(10.0)},
 		},
 		{
 			name:       "evaluate variable multiplication",
@@ -84,13 +93,17 @@ func TestEvaluateExpression(t *testing.T) {
 			name:       "evaluate integer division",
 			expression: "15 / 3",
 			data:       nil,
-			expected:   EvaluationResult{Type: ValueTypeInteger, Value: int64(5)},
+			// int / int is exact decimal division: 15 / 3 is decimal 5, not integer 5.
+			expected: EvaluationResult{Type: ValueTypeDecimal, Value: mustDecimal(t, "5")},
 		},
 		{
 			name:       "evaluate float division",
-			expression: "10.0 / 2.5",
-			data:       nil,
-			expected:   EvaluationResult{Type: ValueTypeFloat, Value: float64(4.0)},
+			expression: "a / b",
+			data: map[string]Value{
+				"a": {Type: ValueTypeFloat, Value: float64(10.0)},
+				"b": {Type: ValueTypeFloat, Value: float64(2.5)},
+			},
+			expected: EvaluationResult{Type: ValueTypeFloat, Value: float64(4.0)},
 		},
 		{
 			name:       "evaluate variable division",
@@ -98,7 +111,7 @@ func TestEvaluateExpression(t *testing.T) {
 			data: map[string]Value{
 				"total": {Type: ValueTypeInteger, Value: int64(20)},
 			},
-			expected: EvaluationResult{Type: ValueTypeInteger, Value: int64(5)},
+			expected: EvaluationResult{Type: ValueTypeDecimal, Value: mustDecimal(t, "5")},
 		},
 		{
 			name:       "evaluate integer modulo",
@@ -595,22 +608,42 @@ func TestEvaluateSumFunction(t *testing.T) {
 			},
 		},
 		{
-			name:       "sum of floats",
-			expression: "sum([1.5, 2.5, 3.0])",
-			data:       nil,
+			name:       "sum of host floats",
+			expression: "sum(nums)",
+			data: map[string]Value{
+				"nums": {Type: ValueTypeArray, Value: []any{float64(1.5), float64(2.5), float64(3.0)}},
+			},
 			expected: &EvaluationResult{
 				Type:  ValueTypeFloat,
 				Value: float64(7.0),
 			},
 		},
 		{
-			name:       "sum of mixed numeric types",
+			name:       "sum of decimal literals is exact",
+			expression: "sum([1.5, 2.5, 3.0])",
+			data:       nil,
+			expected: &EvaluationResult{
+				Type:  ValueTypeDecimal,
+				Value: mustDecimal(t, "7"),
+			},
+		},
+		{
+			name:       "sum of mixed int and decimal literals",
 			expression: "sum([1, 2.5, 3, 4.5])",
 			data:       nil,
 			expected: &EvaluationResult{
-				Type:  ValueTypeFloat,
-				Value: float64(11.0),
+				Type:  ValueTypeDecimal,
+				Value: mustDecimal(t, "11"),
 			},
+		},
+		{
+			name:       "error: sum mixing host float and decimal literal",
+			expression: "sum([f, 2.5])",
+			data: map[string]Value{
+				"f": {Type: ValueTypeFloat, Value: float64(1.5)},
+			},
+			expected:  nil,
+			expectErr: true,
 		},
 		{
 			name:       "sum of empty array",
@@ -699,21 +732,32 @@ func TestEvaluateSortFunction(t *testing.T) {
 			},
 		},
 		{
-			name:       "sort floats",
-			expression: "sort([3.5, 1.0, 2.5])",
-			data:       nil,
+			name:       "sort host floats",
+			expression: "sort(nums)",
+			data: map[string]Value{
+				"nums": {Type: ValueTypeArray, Value: []any{float64(3.5), float64(1.0), float64(2.5)}},
+			},
 			expected: &EvaluationResult{
 				Type:  ValueTypeArray,
 				Value: []any{float64(1.0), float64(2.5), float64(3.5)},
 			},
 		},
 		{
-			name:       "sort mixed numeric types",
+			name:       "sort decimal literals exactly",
+			expression: "sort([3.5, 1.0, 2.5])",
+			data:       nil,
+			expected: &EvaluationResult{
+				Type:  ValueTypeArray,
+				Value: []any{mustDecimal(t, "1.0"), mustDecimal(t, "2.5"), mustDecimal(t, "3.5")},
+			},
+		},
+		{
+			name:       "sort mixed int and decimal literals",
 			expression: "sort([3.5, 1, 4, 2.5])",
 			data:       nil,
 			expected: &EvaluationResult{
 				Type:  ValueTypeArray,
-				Value: []any{int64(1), float64(2.5), float64(3.5), int64(4)},
+				Value: []any{int64(1), mustDecimal(t, "2.5"), mustDecimal(t, "3.5"), int64(4)},
 			},
 		},
 		{
@@ -1059,21 +1103,23 @@ func TestArrayNumericFunctions(t *testing.T) {
 			},
 		},
 		{
-			name:       "max floats",
-			expression: "max([1.5, 5.2, 3.7, 2.1])",
-			data:       nil,
+			name:       "max host floats",
+			expression: "max(nums)",
+			data: map[string]Value{
+				"nums": {Type: ValueTypeArray, Value: []any{float64(1.5), float64(5.2), float64(3.7), float64(2.1)}},
+			},
 			expected: &EvaluationResult{
 				Type:  ValueTypeFloat,
 				Value: float64(5.2),
 			},
 		},
 		{
-			name:       "max mixed floats ints",
+			name:       "max mixed int and decimal literals",
 			expression: "max([1, 5.2, 3, 9.1, 2])",
 			data:       nil,
 			expected: &EvaluationResult{
-				Type:  ValueTypeFloat,
-				Value: float64(9.1),
+				Type:  ValueTypeDecimal,
+				Value: mustDecimal(t, "9.1"),
 			},
 		},
 		{
@@ -1093,21 +1139,23 @@ func TestArrayNumericFunctions(t *testing.T) {
 			},
 		},
 		{
-			name:       "min  floats",
-			expression: "min([5.2, 1.5, 3.7, 2.1])",
-			data:       nil,
+			name:       "min host floats",
+			expression: "min(nums)",
+			data: map[string]Value{
+				"nums": {Type: ValueTypeArray, Value: []any{float64(5.2), float64(1.5), float64(3.7), float64(2.1)}},
+			},
 			expected: &EvaluationResult{
 				Type:  ValueTypeFloat,
 				Value: float64(1.5),
 			},
 		},
 		{
-			name:       "min mixed floats ints",
+			name:       "min mixed int and decimal literals",
 			expression: "min([5, 1.5, 3, 9, 2.1])",
 			data:       nil,
 			expected: &EvaluationResult{
-				Type:  ValueTypeFloat,
-				Value: float64(1.5),
+				Type:  ValueTypeDecimal,
+				Value: mustDecimal(t, "1.5"),
 			},
 		},
 		{
@@ -1129,33 +1177,35 @@ func TestArrayNumericFunctions(t *testing.T) {
 			},
 		},
 		{
-			name:       "avg floats",
-			expression: "avg([1.5, 2.5, 3.5, 4.5])",
-			data:       nil,
+			name:       "avg host floats",
+			expression: "avg(nums)",
+			data: map[string]Value{
+				"nums": {Type: ValueTypeArray, Value: []any{float64(1.5), float64(2.5), float64(3.5), float64(4.5)}},
+			},
 			expected: &EvaluationResult{
 				Type:  ValueTypeFloat,
 				Value: float64(3.0),
 			},
 		},
 		{
-			name:       "avg mixedfloats ints",
+			name:       "avg mixed int and decimal literals",
 			expression: "avg([1, 2.5, 3, 4.5])",
 			data:       nil,
 			expected: &EvaluationResult{
-				Type:  ValueTypeFloat,
-				Value: float64(2.75),
+				Type:  ValueTypeDecimal,
+				Value: mustDecimal(t, "2.75"),
 			},
 		},
 
 		{
-			name:       "min mixedfloats ints vars",
+			name:       "min mixed int and decimal literals with var",
 			expression: "min([1, some_var, 2.5, 3, 4.5])",
 			data: map[string]Value{
 				"some_var": {Type: ValueTypeInteger, Value: int64(3)},
 			},
 			expected: &EvaluationResult{
-				Type:  ValueTypeFloat,
-				Value: float64(1.0),
+				Type:  ValueTypeDecimal,
+				Value: mustDecimal(t, "1"),
 			},
 		},
 
@@ -1480,8 +1530,9 @@ func TestArrayExpressions(t *testing.T) {
 			expression: "[1 + 2, 3 * 4, 10 / 2]",
 			data:       nil,
 			expected: &EvaluationResult{
-				Type:  ValueTypeArray,
-				Value: []any{int64(3), int64(12), int64(5)},
+				Type: ValueTypeArray,
+				// 10 / 2 is exact decimal division, yielding decimal 5.
+				Value: []any{int64(3), int64(12), mustDecimal(t, "5")},
 			},
 		},
 		{
@@ -1593,7 +1644,7 @@ func TestEvaluateMultiLineExpression(t *testing.T) {
                         var tax = base * tax_rate;
                         base + tax`,
 			data:      map[string]Value{},
-			expected:  &EvaluationResult{Type: ValueTypeFloat, Value: float64(110.0)},
+			expected:  &EvaluationResult{Type: ValueTypeDecimal, Value: mustDecimal(t, "110")},
 			expectErr: false,
 		},
 		{
@@ -1627,9 +1678,9 @@ func TestEvaluateMultiLineExpression(t *testing.T) {
                         var total = price * (1 + tax_rate) * (1 - discount);
                         total`,
 			data: map[string]Value{
-				"price": {Type: ValueTypeFloat, Value: float64(100.0)},
+				"price": {Type: ValueTypeDecimal, Value: mustDecimal(t, "100")},
 			},
-			expected:  &EvaluationResult{Type: ValueTypeFloat, Value: float64(109.25)},
+			expected:  &EvaluationResult{Type: ValueTypeDecimal, Value: mustDecimal(t, "109.25")},
 			expectErr: false,
 		},
 		{
@@ -1652,7 +1703,7 @@ func TestEvaluateMultiLineExpression(t *testing.T) {
 				Type: ValueTypeMap,
 				Value: map[string]any{
 					"title":          "Product Premium",
-					"price_with_tax": float64(239.988),
+					"price_with_tax": mustDecimal(t, "239.988"),
 					"available":      true,
 					"ships_on":       mustParseDate("2023-06-15"),
 					"feature_count":  int64(3),
@@ -1669,7 +1720,7 @@ func TestEvaluateMultiLineExpression(t *testing.T) {
 				"price":    {Type: ValueTypeFloat, Value: float64(100.0)},
 				"discount": {Type: ValueTypeFloat, Value: float64(0.1)},
 			},
-			expected:  &EvaluationResult{Type: ValueTypeFloat, Value: float64(100.0)},
+			expected:  &EvaluationResult{Type: ValueTypeDecimal, Value: mustDecimal(t, "100")},
 			expectErr: false,
 		},
 		{

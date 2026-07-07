@@ -1,16 +1,22 @@
 package sel
 
-import "fmt"
+import (
+	"fmt"
+	"math"
+)
 
 type prefixEvaluator func(value *EvaluationResult, pos int) (*EvaluationResult, error)
-type functionEvaluator func(node *FunctionCallNode, context map[string]Value) (*EvaluationResult, error)
+type functionEvaluator func(node *FunctionCallNode, context *evalState) (*EvaluationResult, error)
 
 var prefixEvaluators = map[TokenType]prefixEvaluator{
 	TokenMinus: evalUnaryMinus,
 	TokenNot:   evalUnaryNot,
 }
 
-var functionEvaluators = map[string]functionEvaluator{
+// coreFunctionEvaluators holds the language-level builtins. Domain functions
+// (finance, credit, probability, policy, date conventions) are provided by the
+// finance plugin package through WithFunctionSpecs and are never registered here.
+var coreFunctionEvaluators = map[string]functionEvaluator{
 	FunctionFilter:    evaluateFilterFunction,
 	FunctionLen:       evaluateLenFunction,
 	FunctionSum:       evaluateSumFunction,
@@ -35,36 +41,7 @@ var functionEvaluators = map[string]functionEvaluator{
 	FunctionRoundUp:   evaluateRoundUpFunction,
 	FunctionRoundDown: evaluateRoundDownFunction,
 
-	FunctionPMT:                  evaluatePMTFunction,
-	FunctionRemainingBalance:     evaluateRemainingBalanceFunction,
-	FunctionInterestPayment:      evaluateInterestPaymentFunction,
-	FunctionPrincipalPayment:     evaluatePrincipalPaymentFunction,
-	FunctionAmortizationSchedule: evaluateAmortizationScheduleFunction,
-	FunctionAPR:                  evaluateAPRFunction,
-	FunctionNPV:                  evaluateNPVFunction,
-	FunctionIRR:                  evaluateIRRFunction,
-	FunctionEffectiveAnnualRate:  evaluateEffectiveAnnualRateFunction,
-
-	FunctionDTI:          evaluateDTIFunction,
-	FunctionLTV:          evaluateLTVFunction,
-	FunctionUtilization:  evaluateUtilizationFunction,
-	FunctionExpectedLoss: evaluateExpectedLossFunction,
-	FunctionRiskGrade:    evaluateRiskGradeFunction,
-
-	FunctionSigmoid:                evaluateSigmoidFunction,
-	FunctionLogit:                  evaluateLogitFunction,
-	FunctionOdds:                   evaluateOddsFunction,
-	FunctionProbabilityFromOdds:    evaluateProbabilityFromOddsFunction,
-	FunctionBayesUpdate:            evaluateBayesUpdateFunction,
-	FunctionBetaMean:               evaluateBetaMeanFunction,
-	FunctionBetaPosteriorAlpha:     evaluateBetaPosteriorAlphaFunction,
-	FunctionBetaPosteriorBeta:      evaluateBetaPosteriorBetaFunction,
-	FunctionBetaBinomialPredictive: evaluateBetaBinomialPredictiveFunction,
-	FunctionNormalCDF:              evaluateNormalCDFFunction,
-	FunctionZScore:                 evaluateZScoreFunction,
-	FunctionLog:                    evaluateLogFunction,
-	FunctionExp:                    evaluateExpFunction,
-	FunctionPow:                    evaluatePowFunction,
+	FunctionIntDiv: evaluateIntDivFunction,
 
 	FunctionMap:         evaluateMapFunction,
 	FunctionReduce:      evaluateReduceFunction,
@@ -73,19 +50,6 @@ var functionEvaluators = map[string]functionEvaluator{
 	FunctionAll:         evaluateAllFunction,
 	FunctionWeightedSum: evaluateWeightedSumFunction,
 	FunctionDot:         evaluateDotFunction,
-
-	FunctionPercent: evaluatePercentFunction,
-	FunctionBPS:     evaluateBPSFunction,
-	FunctionRate:    evaluateRateFunction,
-
-	FunctionMonthsBetween: evaluateMonthsBetweenFunction,
-	FunctionAddMonths:     evaluateAddMonthsFunction,
-	FunctionDayCount:      evaluateDayCountFunction,
-
-	FunctionDecision: evaluateDecisionFunction,
-	FunctionReason:   evaluateReasonFunction,
-	FunctionFailIf:   evaluateFailIfFunction,
-	FunctionGrade:    evaluateGradeFunction,
 }
 
 func isLogicalOperator(token TokenType) bool {
@@ -95,7 +59,7 @@ func isLogicalOperator(token TokenType) bool {
 func evaluateLazyLogicalOp(
 	left *EvaluationResult,
 	right ExpressionNode,
-	context map[string]Value,
+	context *evalState,
 	op TokenType,
 	pos int,
 ) (*EvaluationResult, error) {
@@ -132,7 +96,7 @@ func shortCircuitValue(leftBool bool, op TokenType) (bool, bool) {
 	return false, false
 }
 
-func evaluateRightLogicalBool(right ExpressionNode, context map[string]Value, op TokenType, pos int) (bool, error) {
+func evaluateRightLogicalBool(right ExpressionNode, context *evalState, op TokenType, pos int) (bool, error) {
 	rightResult, err := right.Evaluate(context)
 	if err != nil {
 		return false, err
@@ -147,8 +111,8 @@ func combineLogicalValues(left, right bool, op TokenType) bool {
 	return left && right
 }
 
-func evaluateBinaryOperator(op TokenType, left, right *EvaluationResult, pos int) (*EvaluationResult, error) {
-	if result, ok, err := evaluateArithmeticOperator(op, left, right); ok || err != nil {
+func evaluateBinaryOperator(state *evalState, op TokenType, left, right *EvaluationResult, pos int) (*EvaluationResult, error) {
+	if result, ok, err := evaluateArithmeticOperator(state, op, left, right); ok || err != nil {
 		return result, err
 	}
 	if result, ok, err := evaluateEqualityOperator(op, left, right); ok || err != nil {
@@ -160,19 +124,19 @@ func evaluateBinaryOperator(op TokenType, left, right *EvaluationResult, pos int
 	return nil, fmt.Errorf("unsupported operator %s", op)
 }
 
-func evaluateArithmeticOperator(op TokenType, left, right *EvaluationResult) (*EvaluationResult, bool, error) {
+func evaluateArithmeticOperator(state *evalState, op TokenType, left, right *EvaluationResult) (*EvaluationResult, bool, error) {
 	var result *EvaluationResult
 	var err error
 	matched := true
 	switch op {
 	case TokenPlus:
-		result, err = evaluatePlusOp(left, right)
+		result, err = evaluatePlusOp(state, left, right)
 	case TokenMinus:
-		result, err = evaluateMinusOp(left, right)
+		result, err = evaluateMinusOp(state, left, right)
 	case TokenMultiply:
-		result, err = evaluateMultiplyOp(left, right)
+		result, err = evaluateMultiplyOp(state, left, right)
 	case TokenDivide:
-		result, err = evaluateDivideOp(left, right)
+		result, err = evaluateDivideOp(state, left, right)
 	case TokenModulo:
 		result, err = evaluateModuloOp(left, right)
 	default:
@@ -224,6 +188,9 @@ func evalUnaryMinus(value *EvaluationResult, pos int) (*EvaluationResult, error)
 		intVal, err := toInt(value.Value)
 		if err != nil {
 			return nil, fmt.Errorf("type assertion failed for integer at position %d", pos)
+		}
+		if intVal == math.MinInt64 {
+			return nil, integerOverflowError("negation")
 		}
 		return &EvaluationResult{Type: ValueTypeInteger, Value: -intVal}, nil
 	case ValueTypeFloat:
