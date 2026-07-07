@@ -7,7 +7,7 @@ import (
 	"sort"
 )
 
-func evaluateFilterFunction(node *FunctionCallNode, context map[string]Value) (*EvaluationResult, error) {
+func evaluateFilterFunction(node *FunctionCallNode, context *evalState) (*EvaluationResult, error) {
 	if len(node.Arguments) != 2 {
 		return nil, fmt.Errorf("filter function requires exactly 2 arguments: array and expression")
 	}
@@ -18,13 +18,14 @@ func evaluateFilterFunction(node *FunctionCallNode, context map[string]Value) (*
 	}
 
 	filteredArray := make([]any, 0, len(arrayValue))
-	itemContext := make(map[string]Value, len(context)+1)
+	itemScope := make(map[string]Value, len(context.scope)+1)
+	itemState := context.withScope(itemScope)
 	for _, item := range arrayValue {
-		clear(itemContext)
-		maps.Copy(itemContext, context)
-		itemContext["item"] = Value{Type: getValueType(item), Value: item}
+		clear(itemScope)
+		maps.Copy(itemScope, context.scope)
+		itemScope["item"] = Value{Type: getValueType(item), Value: item}
 
-		keep, err := evaluateFilterPredicate(node.Arguments[1], itemContext)
+		keep, err := evaluateFilterPredicate(node.Arguments[1], itemState)
 		if err != nil {
 			return nil, err
 		}
@@ -36,7 +37,7 @@ func evaluateFilterFunction(node *FunctionCallNode, context map[string]Value) (*
 	return newEvaluationResult(ValueTypeArray, filteredArray), nil
 }
 
-func evaluateFilterPredicate(predicate ExpressionNode, context map[string]Value) (bool, error) {
+func evaluateFilterPredicate(predicate ExpressionNode, context *evalState) (bool, error) {
 	result, err := predicate.Evaluate(context)
 	if err != nil {
 		return false, err
@@ -44,7 +45,7 @@ func evaluateFilterPredicate(predicate ExpressionNode, context map[string]Value)
 	return toBool(result)
 }
 
-func evaluateLenFunction(node *FunctionCallNode, context map[string]Value) (*EvaluationResult, error) {
+func evaluateLenFunction(node *FunctionCallNode, context *evalState) (*EvaluationResult, error) {
 	if len(node.Arguments) != 1 {
 		return nil, fmt.Errorf("len function requires exactly 1 argument")
 	}
@@ -80,7 +81,7 @@ func valueLength(result *EvaluationResult) (int, error) {
 	}
 }
 
-func evaluateSumFunction(node *FunctionCallNode, context map[string]Value) (*EvaluationResult, error) {
+func evaluateSumFunction(node *FunctionCallNode, context *evalState) (*EvaluationResult, error) {
 	arrayValue, err := singleNumericArrayArgument(node, context, FunctionSum)
 	if err != nil {
 		return nil, err
@@ -93,10 +94,16 @@ func evaluateSumFunction(node *FunctionCallNode, context map[string]Value) (*Eva
 	if err != nil {
 		return nil, err
 	}
-	return stats.sumResult(), nil
+	return finalizeReduction(context, stats.sumResult())
 }
 
-func evaluateSortFunction(node *FunctionCallNode, context map[string]Value) (*EvaluationResult, error) {
+// finalizeReduction meters a numeric reduction result, enforcing MaxDecimalBits
+// on decimal outputs so array reductions stay bounded like the operator path.
+func finalizeReduction(context *evalState, result *EvaluationResult) (*EvaluationResult, error) {
+	return result, enforceResultDecimalBits(context, result)
+}
+
+func evaluateSortFunction(node *FunctionCallNode, context *evalState) (*EvaluationResult, error) {
 	if len(node.Arguments) != 1 {
 		return nil, fmt.Errorf("sort function requires exactly 1 argument (an array)")
 	}
@@ -120,28 +127,28 @@ func evaluateSortFunction(node *FunctionCallNode, context map[string]Value) (*Ev
 	return newEvaluationResult(ValueTypeArray, result), nil
 }
 
-func evaluateMinFunction(node *FunctionCallNode, context map[string]Value) (*EvaluationResult, error) {
+func evaluateMinFunction(node *FunctionCallNode, context *evalState) (*EvaluationResult, error) {
 	stats, err := numericStatsForRequiredArray(node, context, FunctionMin)
 	if err != nil {
 		return nil, err
 	}
-	return stats.minResult(), nil
+	return finalizeReduction(context, stats.minResult())
 }
 
-func evaluateMaxFunction(node *FunctionCallNode, context map[string]Value) (*EvaluationResult, error) {
+func evaluateMaxFunction(node *FunctionCallNode, context *evalState) (*EvaluationResult, error) {
 	stats, err := numericStatsForRequiredArray(node, context, FunctionMax)
 	if err != nil {
 		return nil, err
 	}
-	return stats.maxResult(), nil
+	return finalizeReduction(context, stats.maxResult())
 }
 
-func evaluateAvgFunction(node *FunctionCallNode, context map[string]Value) (*EvaluationResult, error) {
+func evaluateAvgFunction(node *FunctionCallNode, context *evalState) (*EvaluationResult, error) {
 	stats, err := numericStatsForRequiredArray(node, context, FunctionAvg)
 	if err != nil {
 		return nil, err
 	}
-	return stats.averageResult(), nil
+	return finalizeReduction(context, stats.averageResult())
 }
 
 var numericArrayArgumentPrefixes = map[string]string{
@@ -151,7 +158,7 @@ var numericArrayArgumentPrefixes = map[string]string{
 	FunctionAvg: "avg function requires an array argument",
 }
 
-func singleNumericArrayArgument(node *FunctionCallNode, context map[string]Value, functionName string) ([]any, error) {
+func singleNumericArrayArgument(node *FunctionCallNode, context *evalState, functionName string) ([]any, error) {
 	if len(node.Arguments) != 1 {
 		return nil, fmt.Errorf("%s function requires exactly 1 argument (an array of numbers)", functionName)
 	}
@@ -160,7 +167,7 @@ func singleNumericArrayArgument(node *FunctionCallNode, context map[string]Value
 
 func evaluatedArrayArgument(
 	node *FunctionCallNode,
-	context map[string]Value,
+	context *evalState,
 	index int,
 	errorPrefix string,
 ) ([]any, error) {
@@ -176,7 +183,12 @@ func evaluatedArrayArgument(
 	if !ok {
 		return nil, fmt.Errorf(errTypeAssertionArray)
 	}
-	if err := enforceCollectionLimit(context, len(arrayVal)); err != nil {
+	if err := context.enforceCollection(len(arrayVal)); err != nil {
+		return nil, err
+	}
+	// Meter the O(n) cost of consuming the collection so that step limits stay
+	// authoritative even when MaxCollectionItems is unlimited.
+	if err := context.tickN(len(arrayVal)); err != nil {
 		return nil, err
 	}
 	return arrayVal, nil
@@ -206,18 +218,64 @@ func asAnySlice(value any) ([]any, bool) {
 	return items, true
 }
 
+// numericDomain classifies a numeric array. int and decimal share the exact
+// domain (decimal wins, ints promote exactly); float is a separate approximate
+// domain. Mixing float with decimal is rejected, mirroring the operator rules,
+// so approximation is never silently laundered into an exact result.
+type numericDomain int
+
+const (
+	domainInt numericDomain = iota
+	domainFloat
+	domainDecimal
+)
+
+// classifyNumericDomain determines the numeric domain of an array and rejects
+// float/decimal mixing and non-numeric elements.
+func classifyNumericDomain(items []any, functionName string) (numericDomain, error) {
+	domain := domainInt
+	for _, item := range items {
+		switch getValueType(item) {
+		case ValueTypeInteger:
+		case ValueTypeFloat:
+			if domain == domainDecimal {
+				return 0, errFloatDecimalMix(functionName)
+			}
+			domain = domainFloat
+		case ValueTypeDecimal:
+			if domain == domainFloat {
+				return 0, errFloatDecimalMix(functionName)
+			}
+			domain = domainDecimal
+		default:
+			return 0, fmt.Errorf("%s function can only operate on arrays of numbers, found %T", functionName, item)
+		}
+	}
+	return domain, nil
+}
+
+func errFloatDecimalMix(functionName string) error {
+	return diagnosticError(
+		CodeTypeMismatch,
+		fmt.Sprintf("%s cannot mix float with decimal; convert with decimal(x)", functionName),
+	)
+}
+
 type numericStats struct {
 	count    int
-	hasFloat bool
+	domain   numericDomain
 	sumInt   int64
 	sumFloat float64
 	minInt   int64
 	maxInt   int64
 	minFloat float64
 	maxFloat float64
+	sumDec   Decimal
+	minDec   Decimal
+	maxDec   Decimal
 }
 
-func numericStatsForRequiredArray(node *FunctionCallNode, context map[string]Value, functionName string) (numericStats, error) {
+func numericStatsForRequiredArray(node *FunctionCallNode, context *evalState, functionName string) (numericStats, error) {
 	arrayValue, err := singleNumericArrayArgument(node, context, functionName)
 	if err != nil {
 		return numericStats{}, err
@@ -229,13 +287,15 @@ func numericStatsForRequiredArray(node *FunctionCallNode, context map[string]Val
 }
 
 func collectNumericStats(arrayValue []any, functionName string) (numericStats, error) {
-	var stats numericStats
+	domain, err := classifyNumericDomain(arrayValue, functionName)
+	if err != nil {
+		return numericStats{}, err
+	}
+	stats := numericStats{domain: domain}
 	for index, item := range arrayValue {
-		number, err := numericFromAny(item)
-		if err != nil {
-			return numericStats{}, fmt.Errorf("%s function can only operate on arrays of numbers, found %T", functionName, item)
+		if err := stats.add(item, index == 0, functionName); err != nil {
+			return numericStats{}, err
 		}
-		stats.add(number, index == 0)
 	}
 	return stats, nil
 }
@@ -244,15 +304,22 @@ func numericFromAny(value any) (numericResult, error) {
 	return numericFromResult(&EvaluationResult{Type: getValueType(value), Value: value})
 }
 
-func (s *numericStats) add(number numericResult, first bool) {
+func (s *numericStats) add(item any, first bool, functionName string) error {
 	s.count++
-	s.sumFloat += number.floatVal
-	if number.isFloat {
-		s.hasFloat = true
-	} else {
-		s.sumInt += number.intVal
+	if s.domain == domainDecimal {
+		return s.addDecimal(item, first, functionName)
 	}
+	number, err := numericFromAny(item)
+	if err != nil {
+		return fmt.Errorf("%s function can only operate on arrays of numbers, found %T", functionName, item)
+	}
+	s.addNumber(number, first)
+	return nil
+}
 
+func (s *numericStats) addNumber(number numericResult, first bool) {
+	s.sumFloat += number.floatVal
+	s.sumInt += number.intVal
 	if first {
 		s.minInt, s.maxInt = number.intVal, number.intVal
 		s.minFloat, s.maxFloat = number.floatVal, number.floatVal
@@ -272,30 +339,75 @@ func (s *numericStats) add(number numericResult, first bool) {
 	}
 }
 
-func (s numericStats) sumResult() *EvaluationResult {
-	if s.hasFloat {
-		return newEvaluationResult(ValueTypeFloat, s.sumFloat)
+func (s *numericStats) addDecimal(item any, first bool, functionName string) error {
+	decimal, ok := decimalFromNumericItem(item)
+	if !ok {
+		return fmt.Errorf("%s function can only operate on arrays of numbers, found %T", functionName, item)
 	}
-	return newEvaluationResult(ValueTypeInteger, s.sumInt)
+	s.sumDec = s.sumDec.Add(decimal)
+	if first {
+		s.minDec, s.maxDec = decimal, decimal
+		return nil
+	}
+	if decimal.Cmp(s.minDec) < 0 {
+		s.minDec = decimal
+	}
+	if decimal.Cmp(s.maxDec) > 0 {
+		s.maxDec = decimal
+	}
+	return nil
+}
+
+// decimalFromNumericItem converts an exact numeric element (integer or decimal)
+// to Decimal. Float is excluded by domain classification.
+func decimalFromNumericItem(item any) (Decimal, bool) {
+	if decimal, ok := decimalValue(item); ok {
+		return decimal, true
+	}
+	return decimalFromInteger(item)
+}
+
+func (s numericStats) sumResult() *EvaluationResult {
+	switch s.domain {
+	case domainDecimal:
+		return newEvaluationResult(ValueTypeDecimal, s.sumDec)
+	case domainFloat:
+		return newEvaluationResult(ValueTypeFloat, s.sumFloat)
+	default:
+		return newEvaluationResult(ValueTypeInteger, s.sumInt)
+	}
 }
 
 func (s numericStats) minResult() *EvaluationResult {
-	if s.hasFloat {
+	switch s.domain {
+	case domainDecimal:
+		return newEvaluationResult(ValueTypeDecimal, s.minDec)
+	case domainFloat:
 		return newEvaluationResult(ValueTypeFloat, s.minFloat)
+	default:
+		return newEvaluationResult(ValueTypeInteger, s.minInt)
 	}
-	return newEvaluationResult(ValueTypeInteger, s.minInt)
 }
 
 func (s numericStats) maxResult() *EvaluationResult {
-	if s.hasFloat {
+	switch s.domain {
+	case domainDecimal:
+		return newEvaluationResult(ValueTypeDecimal, s.maxDec)
+	case domainFloat:
 		return newEvaluationResult(ValueTypeFloat, s.maxFloat)
+	default:
+		return newEvaluationResult(ValueTypeInteger, s.maxInt)
 	}
-	return newEvaluationResult(ValueTypeInteger, s.maxInt)
 }
 
 func (s numericStats) averageResult() *EvaluationResult {
+	if s.domain == domainDecimal {
+		// count is guaranteed positive: avg rejects empty arrays upstream.
+		average, _ := s.sumDec.Div(decimalFromInt(int64(s.count)))
+		return newEvaluationResult(ValueTypeDecimal, average)
+	}
 	average := s.sumFloat / float64(s.count)
-	if s.hasFloat || average != float64(int64(average)) {
+	if s.domain == domainFloat || average != float64(int64(average)) {
 		return newEvaluationResult(ValueTypeFloat, average)
 	}
 	return newEvaluationResult(ValueTypeInteger, int64(average))
@@ -304,39 +416,88 @@ func (s numericStats) averageResult() *EvaluationResult {
 type sortableKind int
 
 const (
-	sortableNumbers sortableKind = iota
-	sortableStrings sortableKind = iota
+	sortableNumbers  sortableKind = iota
+	sortableDecimals sortableKind = iota
+	sortableStrings  sortableKind = iota
 )
 
+type sortableTally struct {
+	sawString  bool
+	sawNumber  bool
+	sawFloat   bool
+	sawDecimal bool
+}
+
+func (t *sortableTally) observe(item any) error {
+	switch getValueType(item) {
+	case ValueTypeString:
+		t.sawString = true
+	case ValueTypeInteger:
+		t.sawNumber = true
+	case ValueTypeFloat:
+		t.sawNumber = true
+		t.sawFloat = true
+	case ValueTypeDecimal:
+		t.sawNumber = true
+		t.sawDecimal = true
+	default:
+		return fmt.Errorf("sort function only supports arrays of numbers or strings, found %T", item)
+	}
+	return nil
+}
+
+func (t sortableTally) kind() (sortableKind, error) {
+	if t.sawString && t.sawNumber {
+		return 0, fmt.Errorf("cannot sort an array with both strings and numbers")
+	}
+	if t.sawFloat && t.sawDecimal {
+		return 0, errFloatDecimalMix(FunctionSort)
+	}
+	if t.sawString {
+		return sortableStrings, nil
+	}
+	if t.sawDecimal {
+		return sortableDecimals, nil
+	}
+	return sortableNumbers, nil
+}
+
 func classifySortableArray(items []any) (sortableKind, error) {
-	kind := sortableNumbers
+	var tally sortableTally
 	for _, item := range items {
-		itemType := getValueType(item)
-		if itemType == ValueTypeString {
-			if kind == sortableNumbers && item != items[0] {
-				return 0, fmt.Errorf("cannot sort an array with both strings and numbers")
-			}
-			kind = sortableStrings
-			continue
-		}
-		if itemType != ValueTypeInteger && itemType != ValueTypeFloat {
-			return 0, fmt.Errorf("sort function only supports arrays of numbers or strings, found %T", item)
-		}
-		if kind == sortableStrings {
-			return 0, fmt.Errorf("cannot sort an array with both strings and numbers")
+		if err := tally.observe(item); err != nil {
+			return 0, err
 		}
 	}
-	return kind, nil
+	return tally.kind()
+}
+
+// sortComparators maps each sortable kind to its element-wise less function.
+// sortableDecimals orders by exact value: comparing via float would reorder
+// distinct exact values that collapse to the same float.
+var sortComparators = map[sortableKind]func(left, right any) bool{
+	sortableStrings:  stringLess,
+	sortableDecimals: decimalLess,
+	sortableNumbers:  floatLess,
 }
 
 func sortArray(items []any, kind sortableKind) {
-	if kind == sortableStrings {
-		sort.Slice(items, func(i, j int) bool { return items[i].(string) < items[j].(string) })
-		return
-	}
-	sort.Slice(items, func(i, j int) bool {
-		left, _ := toFloat(items[i])
-		right, _ := toFloat(items[j])
-		return left < right
-	})
+	less := sortComparators[kind]
+	sort.Slice(items, func(i, j int) bool { return less(items[i], items[j]) })
+}
+
+func stringLess(left, right any) bool {
+	return left.(string) < right.(string)
+}
+
+func decimalLess(left, right any) bool {
+	leftDecimal, _ := decimalFromNumericItem(left)
+	rightDecimal, _ := decimalFromNumericItem(right)
+	return leftDecimal.Cmp(rightDecimal) < 0
+}
+
+func floatLess(left, right any) bool {
+	leftFloat, _ := toFloat(left)
+	rightFloat, _ := toFloat(right)
+	return leftFloat < rightFloat
 }

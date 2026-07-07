@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-func evaluateDateFunction(node *FunctionCallNode, context map[string]Value) (*EvaluationResult, error) {
+func evaluateDateFunction(node *FunctionCallNode, context *evalState) (*EvaluationResult, error) {
 	if len(node.Arguments) != 1 {
 		return nil, fmt.Errorf("date function requires exactly 1 argument (a string in YYYY-MM-DD format)")
 	}
@@ -30,7 +30,7 @@ func evaluateDateFunction(node *FunctionCallNode, context map[string]Value) (*Ev
 	return newEvaluationResult(ValueTypeDate, date), nil
 }
 
-func evaluateDateDiffFunction(node *FunctionCallNode, context map[string]Value) (*EvaluationResult, error) {
+func evaluateDateDiffFunction(node *FunctionCallNode, context *evalState) (*EvaluationResult, error) {
 	if len(node.Arguments) != 2 {
 		return nil, fmt.Errorf("dateDiff function requires exactly 2 arguments (two dates)")
 	}
@@ -48,7 +48,7 @@ func evaluateDateDiffFunction(node *FunctionCallNode, context map[string]Value) 
 	return newEvaluationResult(ValueTypeInteger, diff), nil
 }
 
-func evaluateDateYearFunction(node *FunctionCallNode, context map[string]Value) (*EvaluationResult, error) {
+func evaluateDateYearFunction(node *FunctionCallNode, context *evalState) (*EvaluationResult, error) {
 	date, err := singleDateArgument(node, context, FunctionYear)
 	if err != nil {
 		return nil, err
@@ -56,7 +56,7 @@ func evaluateDateYearFunction(node *FunctionCallNode, context map[string]Value) 
 	return newEvaluationResult(ValueTypeInteger, int64(date.Year())), nil
 }
 
-func evaluateDateMonthFunction(node *FunctionCallNode, context map[string]Value) (*EvaluationResult, error) {
+func evaluateDateMonthFunction(node *FunctionCallNode, context *evalState) (*EvaluationResult, error) {
 	date, err := singleDateArgument(node, context, FunctionMonth)
 	if err != nil {
 		return nil, err
@@ -64,7 +64,7 @@ func evaluateDateMonthFunction(node *FunctionCallNode, context map[string]Value)
 	return newEvaluationResult(ValueTypeInteger, int64(date.Month())), nil
 }
 
-func evaluateDateDayFunction(node *FunctionCallNode, context map[string]Value) (*EvaluationResult, error) {
+func evaluateDateDayFunction(node *FunctionCallNode, context *evalState) (*EvaluationResult, error) {
 	date, err := singleDateArgument(node, context, FunctionDay)
 	if err != nil {
 		return nil, err
@@ -72,14 +72,14 @@ func evaluateDateDayFunction(node *FunctionCallNode, context map[string]Value) (
 	return newEvaluationResult(ValueTypeInteger, int64(date.Day())), nil
 }
 
-func singleDateArgument(node *FunctionCallNode, context map[string]Value, functionName string) (time.Time, error) {
+func singleDateArgument(node *FunctionCallNode, context *evalState, functionName string) (time.Time, error) {
 	if len(node.Arguments) != 1 {
 		return time.Time{}, fmt.Errorf("%s function requires exactly 1 argument (a date)", functionName)
 	}
 	return evaluatedDateArgument(node.Arguments[0], context, functionName)
 }
 
-func evaluatedDateArgument(argument ExpressionNode, context map[string]Value, functionName string) (time.Time, error) {
+func evaluatedDateArgument(argument ExpressionNode, context *evalState, functionName string) (time.Time, error) {
 	result, err := argument.Evaluate(context)
 	if err != nil {
 		return time.Time{}, err

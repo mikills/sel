@@ -90,6 +90,49 @@ Supported annotation types:
 integer, float, string, bool, array, date, function, map, decimal, money
 ```
 
+### Finance Functions (Plugin Package)
+
+The core `sel` package knows only the language builtins — arithmetic, decimal/money,
+collections, and dates (see [Standard Library](#standard-library)). The finance,
+credit, probability, policy, and date-convention functions (`pmt`, `dti`, `npv`,
+`percent`, `riskGrade`, `decision`, ...) live in a separate plugin package,
+`github.com/mikills/sel/finance`, and must be registered on the engine.
+
+Build the engine with `finance.NewEngine(...)`, which pre-registers the whole
+finance library:
+
+```go
+import (
+    "github.com/mikills/sel"
+    "github.com/mikills/sel/finance"
+)
+
+schema := &sel.Schema{Fields: map[string]sel.SchemaField{
+    "monthlyDebt":   {Type: sel.ValueTypeDecimal},
+    "monthlyIncome": {Type: sel.ValueTypeDecimal},
+}}
+
+program, err := finance.NewEngine(sel.WithSchema(schema)).Compile(`
+    var ratio: decimal = dti(monthlyDebt, monthlyIncome);
+    decision(IF ratio > percent("43") THEN "REVIEW" ELSE "APPROVE", [], {"dti": ratio})
+`)
+// program.Evaluate(vars) ...
+_ = program
+_ = err
+```
+
+Equivalently, register the specs yourself on a plain engine:
+
+```go
+engine := sel.NewEngine(sel.WithSchema(schema), sel.WithFunctionSpecs(finance.Functions()...))
+```
+
+There is no import-side-effect registration; callers opt in. Plain
+`sel.NewEngine(...)`, `sel.Compile(...)`, and `sel.Evaluate(...)` know only the
+core functions, so calling e.g. `dti(...)` through them is an "unknown function"
+error. To register your own plugin functions, see `sel.FunctionSpec` /
+`sel.WithFunctionSpecs` in `SPEC.md`.
+
 ### Schema Validation
 
 Schemas let you compile expressions against known inputs before evaluation:
@@ -101,17 +144,25 @@ schema := &sel.Schema{Fields: map[string]sel.SchemaField{
     "monthlyIncome": {Type: sel.ValueTypeDecimal},
 }}
 
-program, err := sel.CompileWithSchema(`
+// dti/decision/percent are finance functions, so build via finance.NewEngine.
+program, err := finance.NewEngine(sel.WithSchema(schema)).Compile(`
     var ratio: decimal = dti(monthlyDebt, monthlyIncome);
     decision(IF credit.score >= 700 AND ratio <= percent("43") THEN "APPROVE" ELSE "REVIEW")
-`, schema)
+`)
 _ = program
 _ = err
 ```
 
-Validation catches unknown paths, unknown functions, invalid arity, local-scope misuse, and obvious type mismatches.
+Validation catches unknown paths, unknown functions, invalid arity, local-scope
+misuse, and obvious type mismatches. Registered plugin/finance functions are
+validated for arity and return type, but not per-argument type (unlike core
+builtins).
 
 ### Credit Decision
+
+This example uses finance functions (`pmt`, `dti`, `expectedLoss`, `percent`,
+`decision`, `reason`), so compile it with an engine built via
+`finance.NewEngine(...)` (see [Finance Functions](#finance-functions-plugin-package)):
 
 ```sel
 var payment: decimal = pmt(percent("8.25") / 12, 60, loanAmount);
@@ -129,7 +180,7 @@ decision(
 
 ```sel
 var subtotal: money = money("100.00", "USD");
-var taxRate: decimal = percent("8.25");
+var taxRate: decimal = decimal("0.0825");
 round(subtotal * (decimal("1") + taxRate), 2)
 ```
 
@@ -140,6 +191,9 @@ money("1", "USD") + money("1", "EUR") // CURRENCY_MISMATCH
 ```
 
 ### User-Defined Functions
+
+User functions can wrap finance functions; compile the program with an engine
+built via `finance.NewEngine(...)` when the body calls `pmt`, `percent`, etc.
 
 ```sel
 fn monthlyPayment(rate, periods, principal) {
@@ -189,11 +243,11 @@ Trace steps include variable reads, function calls, intermediate expression valu
 | Type | Examples |
 | --- | --- |
 | Integer | `42`, `-10` |
-| Float | `3.14` |
+| Decimal | `3.14`, `decimal("1.005")`, `percent("8.25")` |
+| Float | host context data only |
 | String | `"hello"` |
 | Boolean | `TRUE`, `FALSE` |
 | Date | `date("2026-01-15")` |
-| Decimal | `decimal("1.005")`, `percent("8.25")` |
 | Money | `money("100.00", "USD")` |
 | Array | `[1, 2, 3]` |
 | Map | `{"score": credit.score}` |
@@ -204,6 +258,12 @@ Trace steps include variable reads, function calls, intermediate expression valu
 - Comparison: `==`, `!=`, `<`, `<=`, `>`, `>=`
 - Logical: `AND`, `OR`, `NOT`
 - Conditional: `IF condition THEN a ELSE b`
+
+Numeric semantics are exact and checked: integer `+`, `-`, `*` overflow-check
+(error, never wrap); `int / int` returns an **exact decimal** (`7 / 2` is `3.5`)
+— use `intDiv(a, b)` for truncating integer division; `%` is integer-only. Float
+`==` uses exact IEEE-754 equality (no tolerance), so prefer `decimal` for exact
+equality of computed values. NaN/Inf never escape as values. See `SPEC.md`.
 
 ### Collection Functions
 
@@ -216,14 +276,23 @@ reduce([1, 2, 3], 0, acc + item)
 
 ## Standard Library
 
-SEL includes built-ins for:
+### Core (always available in `sel`)
 
+- Arithmetic: `intDiv` (truncating integer division; `/` on integers is exact decimal)
 - Decimal and money: `decimal`, `money`, `amount`, `currency`, `round`, `bankersRound`, `floor`, `ceil`, `roundUp`, `roundDown`
+- Collections: `filter`, `map`, `reduce`, `count`, `any`, `all`, `weightedSum`, `dot`, `len`, `sum`, `sort`, `min`, `max`, `avg`, `get`
+- Dates: `date`, `dateDiff`, `year`, `month`, `day`
+
+### Finance plugin (`github.com/mikills/sel/finance`)
+
+Register these via `finance.NewEngine(...)` or `sel.WithFunctionSpecs(finance.Functions()...)`
+(see [Finance Functions](#finance-functions-plugin-package)):
+
+- Rates: `percent`, `bps`, `rate`
 - Finance/loans: `pmt`, `remainingBalance`, `interestPayment`, `principalPayment`, `amortizationSchedule`, `apr`, `npv`, `irr`, `effectiveAnnualRate`
 - Credit/risk: `dti`, `ltv`, `utilization`, `expectedLoss`, `riskGrade`
-- Probability/statistics: `sigmoid`, `logit`, `odds`, `bayesUpdate`, `normalCDF`, `zScore`, `pow`, `log`, `exp`
-- Collections: `filter`, `map`, `reduce`, `count`, `any`, `all`, `weightedSum`, `dot`, `len`, `sum`, `sort`, `min`, `max`, `avg`
-- Dates: `date`, `dateDiff`, `year`, `month`, `day`, `monthsBetween`, `addMonths`, `dayCount`
+- Probability/statistics: `sigmoid`, `logit`, `odds`, `probabilityFromOdds`, `bayesUpdate`, `betaMean`, `betaPosteriorAlpha`, `betaPosteriorBeta`, `betaBinomialPredictive`, `normalCDF`, `zScore`, `pow`, `log`, `exp`
+- Date conventions: `monthsBetween`, `addMonths`, `dayCount`
 - Policy helpers: `decision`, `reason`, `failIf`, `grade`
 
 See `FUNCTIONS.md` for the full function reference.
@@ -236,13 +305,16 @@ Available safeguards:
 
 - Schema-aware compilation.
 - Structured diagnostics.
-- Resource limits:
-  - max expression length
-  - max AST depth
-  - max literal collection size
-  - max collection iteration count
-  - max estimated evaluation steps
-  - max trace steps
+- Resource limits (see `DefaultLimits()`), enforced by default on every entry point:
+  - `MaxExpressionLength` — max expression length
+  - `MaxDepth` — max AST depth
+  - `MaxCollectionItems` — max literal collection size and iteration count
+  - `MaxEvaluationSteps` — max runtime evaluation steps (metered per node, per iteration, and per user-function call; authoritative)
+  - `MaxCallDepth` — max nested user-function call depth
+  - `MaxTraceSteps` — max trace steps
+  - A **zero** limit field means "use the default"; a **negative** field means "explicitly unlimited". Resolution happens once, at compile time.
+- Cooperative cancellation and timeouts via `Program.EvaluateContext(ctx, vars)`.
+- Caller inputs are never mutated; a compiled `*Program` is safe for concurrent evaluation.
 - Exact decimal arithmetic using rational values.
 - Explicit money currency checks.
 

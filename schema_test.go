@@ -7,23 +7,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestSchemaValidPaths(t *testing.T) {
-	schema := &Schema{Fields: map[string]SchemaField{
-		"income.monthly":         {Type: ValueTypeDecimal, Description: "Monthly income"},
-		"debt.monthly":           {Type: ValueTypeDecimal, Description: "Monthly debt"},
-		"credit.score":           {Type: ValueTypeInteger, Description: "Credit score"},
-		"orders.*.total":         {Type: ValueTypeMoney, Description: "Order total"},
-		"application.loanAmount": {Type: ValueTypeMoney, Description: "Requested loan amount"},
-	}}
-
-	_, err := CompileWithSchema(`
-		fn ratio(debt, income) { dti(debt, income) };
-		var scoreBand = riskGrade(credit.score);
-		{"dti": ratio(debt.monthly, income.monthly), "firstOrder": orders.0.total, "band": scoreBand}
-	`, schema)
-	require.NoError(t, err)
-}
-
 func TestSchemaUnknownVariable(t *testing.T) {
 	schema := &Schema{Fields: map[string]SchemaField{
 		"income.monthly": {Type: ValueTypeDecimal},
@@ -84,9 +67,7 @@ func TestSchemaTypeMismatch(t *testing.T) {
 	}}
 
 	tests := []string{
-		`dti(applicant.name, income.monthly)`,
 		`dateDiff(credit.score, application.date)`,
-		`decision(credit.score)`,
 		`count(credit.score, item > 700)`,
 	}
 

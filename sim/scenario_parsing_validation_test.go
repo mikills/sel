@@ -2,6 +2,7 @@ package sim
 
 import (
 	"github.com/mikills/sel"
+	"github.com/mikills/sel/finance"
 	"github.com/stretchr/testify/require"
 )
 
@@ -49,7 +50,7 @@ func runParsingValidationScenario(h *Harness) {
 
 func assertParsesAndValidates(h *Harness, expression string, schema *sel.Schema, context map[string]sel.Value) {
 	h.T.Helper()
-	program, err := sel.NewEngine(sel.WithSchema(schema), sel.WithLimits(defaultLimits())).Compile(expression)
+	program, err := finance.NewEngine(sel.WithSchema(schema), sel.WithLimits(defaultLimits())).Compile(expression)
 	require.NoError(h.T, err, "seed=%d expression should parse and validate: %s", h.Seed, expression)
 	_, err = program.Evaluate(cloneContext(context))
 	require.NoError(h.T, err, "seed=%d expression should evaluate after validation: %s", h.Seed, expression)

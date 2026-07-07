@@ -1,6 +1,7 @@
 package sel
 
 import (
+	"context"
 	"errors"
 	"fmt"
 )
@@ -22,26 +23,36 @@ type TraceStep struct {
 	Value      any
 }
 
-func EvaluateWithTrace(expression string, context map[string]Value) (*EvaluationResult, *EvaluationTrace, error) {
+func EvaluateWithTrace(expression string, vars map[string]Value) (*EvaluationResult, *EvaluationTrace, error) {
 	program, err := Compile(expression)
 	if err != nil {
 		return nil, nil, err
 	}
-	return program.EvaluateWithTrace(context)
+	return program.EvaluateWithTrace(vars)
 }
 
-func (p *Program) EvaluateWithTrace(context map[string]Value) (*EvaluationResult, *EvaluationTrace, error) {
+// EvaluateWithTrace records a step-by-step trace while enforcing the same
+// runtime limits and immutability guarantees as Evaluate. It delegates to
+// EvaluateWithTraceContext with a background context.
+func (p *Program) EvaluateWithTrace(vars map[string]Value) (*EvaluationResult, *EvaluationTrace, error) {
+	return p.EvaluateWithTraceContext(context.Background(), vars)
+}
+
+// EvaluateWithTraceContext is the cancellable trace entry point. The trace
+// walker meters steps and call depth and observes ctx cancellation through the
+// same evalState as the normal walker.
+func (p *Program) EvaluateWithTraceContext(ctx context.Context, vars map[string]Value) (*EvaluationResult, *EvaluationTrace, error) {
 	if p == nil || p.expr == nil {
 		return nil, nil, errors.New("nil program")
 	}
-	context = attachRuntimeState(context, p.limits)
+	state := newEvalState(copyEvaluationContext(vars), p.limits, ctx, p.functions)
 	trace := &EvaluationTrace{
 		Expression: p.expression,
 		Steps:      make([]TraceStep, 0, 16),
 		MaxSteps:   p.limits.MaxTraceSteps,
 		Metadata:   p.metadata,
 	}
-	result, err := traceEvaluate(p.expr, context, trace)
+	result, err := traceEvaluate(p.expr, state, trace)
 	if err != nil {
 		return nil, trace, err
 	}
@@ -49,7 +60,10 @@ func (p *Program) EvaluateWithTrace(context map[string]Value) (*EvaluationResult
 	return result, trace, nil
 }
 
-func traceEvaluate(node ExpressionNode, context map[string]Value, trace *EvaluationTrace) (*EvaluationResult, error) {
+func traceEvaluate(node ExpressionNode, context *evalState, trace *EvaluationTrace) (*EvaluationResult, error) {
+	if err := context.tick(); err != nil {
+		return nil, err
+	}
 	result, err := traceEvaluateNode(node, context, trace)
 	if err != nil {
 		return nil, err
@@ -58,7 +72,7 @@ func traceEvaluate(node ExpressionNode, context map[string]Value, trace *Evaluat
 	return result, nil
 }
 
-func traceEvaluateNode(node ExpressionNode, context map[string]Value, trace *EvaluationTrace) (*EvaluationResult, error) {
+func traceEvaluateNode(node ExpressionNode, context *evalState, trace *EvaluationTrace) (*EvaluationResult, error) {
 	if result, ok, err := traceDeclarationNode(node, context, trace); ok || err != nil {
 		return result, err
 	}
@@ -73,7 +87,7 @@ func traceEvaluateNode(node ExpressionNode, context map[string]Value, trace *Eva
 
 func traceDeclarationNode(
 	node ExpressionNode,
-	context map[string]Value,
+	context *evalState,
 	trace *EvaluationTrace,
 ) (*EvaluationResult, bool, error) {
 	switch n := node.(type) {
@@ -90,7 +104,7 @@ func traceDeclarationNode(
 
 func traceOperatorNode(
 	node ExpressionNode,
-	context map[string]Value,
+	context *evalState,
 	trace *EvaluationTrace,
 ) (*EvaluationResult, bool, error) {
 	switch n := node.(type) {
@@ -110,7 +124,7 @@ func traceOperatorNode(
 
 func traceValueNode(
 	node ExpressionNode,
-	context map[string]Value,
+	context *evalState,
 	trace *EvaluationTrace,
 ) (*EvaluationResult, bool, error) {
 	switch n := node.(type) {
@@ -131,7 +145,7 @@ func traceValueNode(
 	}
 }
 
-func traceStatementList(node *StatementListNode, context map[string]Value, trace *EvaluationTrace) (*EvaluationResult, error) {
+func traceStatementList(node *StatementListNode, context *evalState, trace *EvaluationTrace) (*EvaluationResult, error) {
 	var result *EvaluationResult
 	for _, statement := range node.Statements {
 		statementResult, err := traceEvaluate(statement, context, trace)
@@ -143,16 +157,16 @@ func traceStatementList(node *StatementListNode, context map[string]Value, trace
 	return result, nil
 }
 
-func traceVariableAssignment(node *VariableAssignmentNode, context map[string]Value, trace *EvaluationTrace) (*EvaluationResult, error) {
+func traceVariableAssignment(node *VariableAssignmentNode, context *evalState, trace *EvaluationTrace) (*EvaluationResult, error) {
 	result, err := traceEvaluate(node.Expression, context, trace)
 	if err != nil {
 		return nil, err
 	}
-	context[node.Name] = Value{Type: result.Type, Value: result.Value}
+	context.scope[node.Name] = Value{Type: result.Type, Value: result.Value}
 	return result, nil
 }
 
-func traceBinaryOp(node *BinaryOpNode, context map[string]Value, trace *EvaluationTrace) (*EvaluationResult, error) {
+func traceBinaryOp(node *BinaryOpNode, context *evalState, trace *EvaluationTrace) (*EvaluationResult, error) {
 	left, err := traceEvaluate(node.Left, context, trace)
 	if err != nil {
 		return nil, err
@@ -164,10 +178,10 @@ func traceBinaryOp(node *BinaryOpNode, context map[string]Value, trace *Evaluati
 	if err != nil {
 		return nil, err
 	}
-	return evaluateBinaryOperator(node.Op, left, right, node.Pos)
+	return evaluateBinaryOperator(context, node.Op, left, right, node.Pos)
 }
 
-func tracePrefixOp(node *PrefixOpNode, context map[string]Value, trace *EvaluationTrace) (*EvaluationResult, error) {
+func tracePrefixOp(node *PrefixOpNode, context *evalState, trace *EvaluationTrace) (*EvaluationResult, error) {
 	right, err := traceEvaluate(node.Right, context, trace)
 	if err != nil {
 		return nil, err
@@ -179,7 +193,7 @@ func tracePrefixOp(node *PrefixOpNode, context map[string]Value, trace *Evaluati
 	return evaluator(right, node.Pos)
 }
 
-func traceConditional(node *ConditionalNode, context map[string]Value, trace *EvaluationTrace) (*EvaluationResult, error) {
+func traceConditional(node *ConditionalNode, context *evalState, trace *EvaluationTrace) (*EvaluationResult, error) {
 	condition, err := traceEvaluate(node.Condition, context, trace)
 	if err != nil {
 		return nil, err
@@ -198,7 +212,7 @@ func traceConditional(node *ConditionalNode, context map[string]Value, trace *Ev
 	return traceEvaluate(selected, context, trace)
 }
 
-func traceVariableRead(node *VariableNode, context map[string]Value, trace *EvaluationTrace) (*EvaluationResult, error) {
+func traceVariableRead(node *VariableNode, context *evalState, trace *EvaluationTrace) (*EvaluationResult, error) {
 	result, err := node.Evaluate(context)
 	if err != nil {
 		return nil, err
@@ -207,7 +221,7 @@ func traceVariableRead(node *VariableNode, context map[string]Value, trace *Eval
 	return result, nil
 }
 
-func traceFunctionCall(node *FunctionCallNode, context map[string]Value, trace *EvaluationTrace) (*EvaluationResult, error) {
+func traceFunctionCall(node *FunctionCallNode, context *evalState, trace *EvaluationTrace) (*EvaluationResult, error) {
 	for _, argument := range node.Arguments {
 		if _, err := traceEvaluate(argument, context, trace); err != nil {
 			return nil, err
@@ -221,7 +235,7 @@ func traceFunctionCall(node *FunctionCallNode, context map[string]Value, trace *
 	return result, nil
 }
 
-func traceArray(node *ArrayNode, context map[string]Value, trace *EvaluationTrace) (*EvaluationResult, error) {
+func traceArray(node *ArrayNode, context *evalState, trace *EvaluationTrace) (*EvaluationResult, error) {
 	values := make([]any, 0, len(node.Elements))
 	for _, element := range node.Elements {
 		result, err := traceEvaluate(element, context, trace)
@@ -233,7 +247,7 @@ func traceArray(node *ArrayNode, context map[string]Value, trace *EvaluationTrac
 	return newEvaluationResult(ValueTypeArray, values), nil
 }
 
-func traceMap(node *MapNode, context map[string]Value, trace *EvaluationTrace) (*EvaluationResult, error) {
+func traceMap(node *MapNode, context *evalState, trace *EvaluationTrace) (*EvaluationResult, error) {
 	values := make(map[string]any, len(node.Pairs))
 	for key, expression := range node.Pairs {
 		result, err := traceEvaluate(expression, context, trace)

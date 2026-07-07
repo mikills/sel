@@ -1,9 +1,12 @@
-package sel
+package finance_test
 
 import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/mikills/sel"
+	"github.com/mikills/sel/finance"
 )
 
 func TestLoanFunctionEdgeCases(t *testing.T) {
@@ -21,10 +24,12 @@ func TestLoanFunctionEdgeCases(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result, err := Evaluate(nil, tt.expression, nil)
+			program, err := finance.NewEngine().Compile(tt.expression)
 			require.NoError(t, err)
-			require.Equal(t, ValueTypeDecimal, result.Type)
-			require.Equal(t, tt.want, result.Value.(Decimal).String())
+			result, err := program.Evaluate(nil)
+			require.NoError(t, err)
+			require.Equal(t, sel.ValueTypeDecimal, result.Type)
+			require.Equal(t, tt.want, result.Value.(sel.Decimal).String())
 		})
 	}
 }
@@ -38,7 +43,9 @@ func TestFinanceInvalidInputs(t *testing.T) {
 
 	for _, expression := range tests {
 		t.Run(expression, func(t *testing.T) {
-			_, err := Evaluate(nil, expression, nil)
+			program, err := finance.NewEngine().Compile(expression)
+			require.NoError(t, err)
+			_, err = program.Evaluate(nil)
 			require.Error(t, err)
 		})
 	}
@@ -50,15 +57,17 @@ func TestDateConventionEdgeCases(t *testing.T) {
 		expression string
 		wantType   string
 	}{
-		{"act365", `dayCount(date("2024-01-01"), date("2025-01-01"), "ACT/365")`, ValueTypeDecimal},
-		{"act360", `dayCount(date("2024-01-01"), date("2024-07-01"), "ACT/360")`, ValueTypeDecimal},
-		{"thirty360", `dayCount(date("2024-01-31"), date("2024-02-29"), "30/360")`, ValueTypeDecimal},
-		{"end of month", `addMonths(date("2024-01-31"), 1)`, ValueTypeDate},
+		{"act365", `dayCount(date("2024-01-01"), date("2025-01-01"), "ACT/365")`, sel.ValueTypeDecimal},
+		{"act360", `dayCount(date("2024-01-01"), date("2024-07-01"), "ACT/360")`, sel.ValueTypeDecimal},
+		{"thirty360", `dayCount(date("2024-01-31"), date("2024-02-29"), "30/360")`, sel.ValueTypeDecimal},
+		{"end of month", `addMonths(date("2024-01-31"), 1)`, sel.ValueTypeDate},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result, err := Evaluate(nil, tt.expression, nil)
+			program, err := finance.NewEngine().Compile(tt.expression)
+			require.NoError(t, err)
+			result, err := program.Evaluate(nil)
 			require.NoError(t, err)
 			require.Equal(t, tt.wantType, result.Type)
 		})

@@ -2,7 +2,6 @@ package sel
 
 import (
 	"fmt"
-	"maps"
 	"strings"
 )
 
@@ -18,18 +17,21 @@ func (f *FunctionDefinitionNode) String() string {
 	return fmt.Sprintf("fn %s(%s) { %s }", f.Name, strings.Join(f.Parameters, ", "), f.Body.String())
 }
 
-func (f *FunctionDefinitionNode) Evaluate(context map[string]Value) (*EvaluationResult, error) {
-	if _, exists := functionEvaluators[f.Name]; exists {
+func (f *FunctionDefinitionNode) Evaluate(context *evalState) (*EvaluationResult, error) {
+	if err := context.tick(); err != nil {
+		return nil, err
+	}
+	if _, exists := context.functions()[f.Name]; exists {
 		return nil, fmt.Errorf("cannot redefine built-in function: %s", f.Name)
 	}
 	function := &UserFunction{
 		Name:       f.Name,
 		Parameters: append([]string(nil), f.Parameters...),
 		Body:       f.Body,
-		Closure:    copyEvaluationContext(context),
+		Closure:    copyEvaluationContext(context.scope),
 	}
 	value := Value{Type: ValueTypeFunction, Value: function}
-	context[f.Name] = value
+	context.scope[f.Name] = value
 	return newEvaluationResult(ValueTypeFunction, function), nil
 }
 
@@ -40,7 +42,7 @@ type UserFunction struct {
 	Closure    map[string]Value
 }
 
-func evaluateUserFunctionCall(function *UserFunction, call *FunctionCallNode, context map[string]Value) (*EvaluationResult, error) {
+func evaluateUserFunctionCall(function *UserFunction, call *FunctionCallNode, context *evalState) (*EvaluationResult, error) {
 	if len(call.Arguments) != len(function.Parameters) {
 		return nil, fmt.Errorf(
 			"function %s requires exactly %d arguments, got %d",
@@ -49,15 +51,19 @@ func evaluateUserFunctionCall(function *UserFunction, call *FunctionCallNode, co
 			len(call.Arguments),
 		)
 	}
-	callContext := copyEvaluationContext(function.Closure)
+	callScope := copyEvaluationContext(function.Closure)
 	for index, parameter := range function.Parameters {
 		argument, err := call.Arguments[index].Evaluate(context)
 		if err != nil {
 			return nil, fmt.Errorf("error evaluating argument %s for function %s: %w", parameter, function.Name, err)
 		}
-		callContext[parameter] = Value{Type: argument.Type, Value: argument.Value}
+		callScope[parameter] = Value{Type: argument.Type, Value: argument.Value}
 	}
-	return function.Body.Evaluate(callContext)
+	if err := context.enterCall(); err != nil {
+		return nil, err
+	}
+	defer context.leaveCall()
+	return function.Body.Evaluate(context.withScope(callScope))
 }
 
 func lookupUserFunction(context map[string]Value, name string) (*UserFunction, bool, error) {
@@ -73,10 +79,4 @@ func lookupUserFunction(context map[string]Value, name string) (*UserFunction, b
 		return nil, false, fmt.Errorf("function %s has unsupported runtime value %T", name, value.Value)
 	}
 	return function, true, nil
-}
-
-func copyEvaluationContext(context map[string]Value) map[string]Value {
-	copy := make(map[string]Value, len(context))
-	maps.Copy(copy, context)
-	return copy
 }

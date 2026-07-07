@@ -1,9 +1,12 @@
-package sel
+package finance_test
 
 import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/mikills/sel"
+	"github.com/mikills/sel/finance"
 )
 
 func TestNestedCollectionExpressions(t *testing.T) {
@@ -16,9 +19,11 @@ func TestNestedCollectionExpressions(t *testing.T) {
 		]
 	`
 
-	result, err := Evaluate(nil, expression, nil)
+	program, err := finance.NewEngine().Compile(expression)
 	require.NoError(t, err)
-	require.Equal(t, ValueTypeArray, result.Type)
+	result, err := program.Evaluate(nil)
+	require.NoError(t, err)
+	require.Equal(t, sel.ValueTypeArray, result.Type)
 
 	items, ok := result.Value.([]any)
 	require.True(t, ok)
@@ -26,9 +31,11 @@ func TestNestedCollectionExpressions(t *testing.T) {
 }
 
 func TestDecisionPayloadShape(t *testing.T) {
-	result, err := Evaluate(nil, `decision("REVIEW", [{"code": "HIGH_DTI"}], {"dti": percent("45")}, [{"type": "manual_review"}])`, nil)
+	program, err := finance.NewEngine().Compile(`decision("REVIEW", [{"code": "HIGH_DTI"}], {"dti": percent("45")}, [{"type": "manual_review"}])`)
 	require.NoError(t, err)
-	require.Equal(t, ValueTypeMap, result.Type)
+	result, err := program.Evaluate(nil)
+	require.NoError(t, err)
+	require.Equal(t, sel.ValueTypeMap, result.Type)
 
 	payload, ok := result.Value.(map[string]any)
 	require.True(t, ok)

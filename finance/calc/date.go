@@ -1,10 +1,14 @@
-package eval
+package calc
 
 import (
 	"fmt"
 	"strings"
 	"time"
 )
+
+func AddMonths(date time.Time, months int64) time.Time {
+	return date.AddDate(0, int(months), 0)
+}
 
 func MonthsBetween(start, end time.Time) int64 {
 	months := int64((end.Year()-start.Year())*12 + int(end.Month()-start.Month()))

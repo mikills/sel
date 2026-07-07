@@ -1,4 +1,4 @@
-package eval
+package calc
 
 import "math"
 
@@ -38,6 +38,27 @@ func BuildAmortizationRows(rate float64, periods int64, principal float64, maxRo
 		})
 	}
 	return rows
+}
+
+// LoanInterestPayment returns the interest portion of the level payment in the
+// given 1-based period of a fully amortizing loan.
+func LoanInterestPayment(rate float64, periods, period int64, principal float64) float64 {
+	payment := LoanPayment(rate, periods, principal)
+	priorBalance := RemainingLoanBalance(rate, period-1, principal, payment)
+	return priorBalance * rate
+}
+
+// LoanPrincipalPayment returns the principal portion of the level payment in the
+// given 1-based period.
+func LoanPrincipalPayment(rate float64, periods, period int64, principal float64) float64 {
+	payment := LoanPayment(rate, periods, principal)
+	return payment - LoanInterestPayment(rate, periods, period, principal)
+}
+
+// AnnualPercentageRate solves for the periodic rate implied by a loan's payment
+// and annualizes it over the given number of payments per year.
+func AnnualPercentageRate(principal, payment float64, periods, paymentsPerYear int64) float64 {
+	return SolvePeriodicRate(principal, payment, periods) * float64(paymentsPerYear)
 }
 
 func SolvePeriodicRate(principal, payment float64, periods int64) float64 {

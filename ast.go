@@ -8,7 +8,7 @@ import (
 
 type (
 	ExpressionNode interface {
-		Evaluate(context map[string]Value) (*EvaluationResult, error)
+		Evaluate(context *evalState) (*EvaluationResult, error)
 		String() string
 	}
 
@@ -26,7 +26,10 @@ func (n *IntegerNode) String() string {
 	return fmt.Sprintf("%d", n.Value)
 }
 
-func (n *IntegerNode) Evaluate(_ map[string]Value) (*EvaluationResult, error) {
+func (n *IntegerNode) Evaluate(context *evalState) (*EvaluationResult, error) {
+	if err := context.tick(); err != nil {
+		return nil, err
+	}
 	return &EvaluationResult{
 		Type:  ValueTypeInteger,
 		Value: n.Value,
@@ -41,11 +44,37 @@ func (f *FloatNode) String() string {
 	return fmt.Sprintf("%f", f.Value)
 }
 
-func (f *FloatNode) Evaluate(_ map[string]Value) (*EvaluationResult, error) {
+func (f *FloatNode) Evaluate(context *evalState) (*EvaluationResult, error) {
+	if err := context.tick(); err != nil {
+		return nil, err
+	}
 	return &EvaluationResult{
 		Type:  ValueTypeFloat,
 		Value: f.Value,
 	}, nil
+}
+
+// DecimalNode is a literal carrying a decimal point (e.g. 1.5). It evaluates to
+// an exact Decimal built from the literal's source text, keeping numeric
+// literals exact rather than routing them through binary floating point.
+type DecimalNode struct {
+	Value Decimal
+	Raw   string
+}
+
+func (d *DecimalNode) String() string {
+	return d.Raw
+}
+
+func (d *DecimalNode) Evaluate(context *evalState) (*EvaluationResult, error) {
+	if err := context.tick(); err != nil {
+		return nil, err
+	}
+	result := &EvaluationResult{
+		Type:  ValueTypeDecimal,
+		Value: d.Value,
+	}
+	return result, enforceResultDecimalBits(context, result)
 }
 
 type BoolNode struct {
@@ -58,7 +87,10 @@ func (b *BoolNode) String() string {
 	return fmt.Sprintf("%t", b.Value)
 }
 
-func (b *BoolNode) Evaluate(_ map[string]Value) (*EvaluationResult, error) {
+func (b *BoolNode) Evaluate(context *evalState) (*EvaluationResult, error) {
+	if err := context.tick(); err != nil {
+		return nil, err
+	}
 	return &EvaluationResult{
 		Type:  ValueTypeBool,
 		Value: b.Value,
@@ -70,8 +102,11 @@ type VariableNode struct {
 	Path string
 }
 
-func (v *VariableNode) Evaluate(context map[string]Value) (*EvaluationResult, error) {
-	value, err := getNestedValueFromContext(context, v.lookupPath())
+func (v *VariableNode) Evaluate(context *evalState) (*EvaluationResult, error) {
+	if err := context.tick(); err != nil {
+		return nil, err
+	}
+	value, err := getNestedValueFromContext(context.scope, v.lookupPath())
 	if err != nil {
 		return nil, diagnosticPathError(CodeUnknownVariable, err.Error(), v.lookupPath(), 0)
 	}
@@ -111,7 +146,10 @@ func (s *StatementListNode) String() string {
 	return builder.String()
 }
 
-func (s *StatementListNode) Evaluate(context map[string]Value) (*EvaluationResult, error) {
+func (s *StatementListNode) Evaluate(context *evalState) (*EvaluationResult, error) {
+	if err := context.tick(); err != nil {
+		return nil, err
+	}
 	var result *EvaluationResult
 	var err error
 
@@ -121,6 +159,9 @@ func (s *StatementListNode) Evaluate(context map[string]Value) (*EvaluationResul
 		if err != nil {
 			return nil, err
 		}
+	}
+	if result == nil {
+		return nil, diagnosticError(CodeSyntaxError, "empty statement list")
 	}
 
 	// Return the result of the last statement
@@ -142,7 +183,10 @@ func (v *VariableAssignmentNode) String() string {
 	return fmt.Sprintf("var %s = %s", v.Name, v.Expression.String())
 }
 
-func (v *VariableAssignmentNode) Evaluate(context map[string]Value) (*EvaluationResult, error) {
+func (v *VariableAssignmentNode) Evaluate(context *evalState) (*EvaluationResult, error) {
+	if err := context.tick(); err != nil {
+		return nil, err
+	}
 	// Evaluate the expression on the right side of the assignment
 	result, err := v.Expression.Evaluate(context)
 	if err != nil {
@@ -155,8 +199,8 @@ func (v *VariableAssignmentNode) Evaluate(context map[string]Value) (*Evaluation
 		)
 	}
 
-	// Store the variable in the context
-	context[v.Name] = Value{
+	// Store the variable in the internal scope (never the caller's map)
+	context.scope[v.Name] = Value{
 		Type:  result.Type,
 		Value: result.Value,
 	}
@@ -168,7 +212,10 @@ type StringNode struct {
 	Value string
 }
 
-func (s *StringNode) Evaluate(_ map[string]Value) (*EvaluationResult, error) {
+func (s *StringNode) Evaluate(context *evalState) (*EvaluationResult, error) {
+	if err := context.tick(); err != nil {
+		return nil, err
+	}
 	return &EvaluationResult{
 		Type:  ValueTypeString,
 		Value: s.Value,
@@ -187,7 +234,10 @@ type BinaryOpNode struct {
 	Line  int
 }
 
-func (b *BinaryOpNode) Evaluate(context map[string]Value) (*EvaluationResult, error) {
+func (b *BinaryOpNode) Evaluate(context *evalState) (*EvaluationResult, error) {
+	if err := context.tick(); err != nil {
+		return nil, err
+	}
 	left, err := b.Left.Evaluate(context)
 	if err != nil {
 		return nil, err
@@ -202,7 +252,7 @@ func (b *BinaryOpNode) Evaluate(context map[string]Value) (*EvaluationResult, er
 		return nil, err
 	}
 
-	return evaluateBinaryOperator(b.Op, left, right, b.Pos)
+	return evaluateBinaryOperator(context, b.Op, left, right, b.Pos)
 }
 
 func (b *BinaryOpNode) String() string {
@@ -221,7 +271,10 @@ func (d *DateNode) String() string {
 	return d.Raw
 }
 
-func (d *DateNode) Evaluate(_ map[string]Value) (*EvaluationResult, error) {
+func (d *DateNode) Evaluate(context *evalState) (*EvaluationResult, error) {
+	if err := context.tick(); err != nil {
+		return nil, err
+	}
 	return &EvaluationResult{
 		Type:  ValueTypeDate,
 		Value: d.Value,
@@ -236,7 +289,10 @@ type ConditionalNode struct {
 	Line       int
 }
 
-func (c *ConditionalNode) Evaluate(context map[string]Value) (*EvaluationResult, error) {
+func (c *ConditionalNode) Evaluate(context *evalState) (*EvaluationResult, error) {
+	if err := context.tick(); err != nil {
+		return nil, err
+	}
 	condition, err := c.Condition.Evaluate(context)
 	if err != nil {
 		return nil, err
@@ -264,7 +320,10 @@ type ArrayNode struct {
 	Line     int
 }
 
-func (a *ArrayNode) Evaluate(context map[string]Value) (*EvaluationResult, error) {
+func (a *ArrayNode) Evaluate(context *evalState) (*EvaluationResult, error) {
+	if err := context.tick(); err != nil {
+		return nil, err
+	}
 	values := make([]any, 0, len(a.Elements))
 
 	for _, element := range a.Elements {
@@ -307,7 +366,10 @@ func (p *PrefixOpNode) String() string {
 	return fmt.Sprintf("(%s %s)", opStr, p.Right.String())
 }
 
-func (p *PrefixOpNode) Evaluate(context map[string]Value) (*EvaluationResult, error) {
+func (p *PrefixOpNode) Evaluate(context *evalState) (*EvaluationResult, error) {
+	if err := context.tick(); err != nil {
+		return nil, err
+	}
 	right, err := p.Right.Evaluate(context)
 	if err != nil {
 		return nil, err
@@ -327,7 +389,10 @@ type GroupNode struct {
 	Line int
 }
 
-func (g *GroupNode) Evaluate(context map[string]Value) (*EvaluationResult, error) {
+func (g *GroupNode) Evaluate(context *evalState) (*EvaluationResult, error) {
+	if err := context.tick(); err != nil {
+		return nil, err
+	}
 	return g.Expr.Evaluate(context) // call inner expression
 }
 
@@ -351,11 +416,14 @@ func (f *FunctionCallNode) String() string {
 	return fmt.Sprintf("%s(%s)", f.FunctionName, strings.Join(args, ", "))
 }
 
-func (f *FunctionCallNode) Evaluate(context map[string]Value) (*EvaluationResult, error) {
-	if evaluator, ok := functionEvaluators[f.lookupKey()]; ok {
+func (f *FunctionCallNode) Evaluate(context *evalState) (*EvaluationResult, error) {
+	if err := context.tick(); err != nil {
+		return nil, err
+	}
+	if evaluator, ok := context.functions()[f.lookupKey()]; ok {
 		return evaluator(f, context)
 	}
-	function, ok, err := lookupUserFunction(context, f.lookupKey())
+	function, ok, err := lookupUserFunction(context.scope, f.lookupKey())
 	if err != nil {
 		return nil, err
 	}
@@ -396,7 +464,10 @@ func (m *MapNode) String() string {
 	return w.String()
 }
 
-func (m *MapNode) Evaluate(context map[string]Value) (*EvaluationResult, error) {
+func (m *MapNode) Evaluate(context *evalState) (*EvaluationResult, error) {
+	if err := context.tick(); err != nil {
+		return nil, err
+	}
 	resultMap := make(map[string]any, len(m.Pairs))
 
 	for key, expr := range m.Pairs {

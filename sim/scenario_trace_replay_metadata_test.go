@@ -2,6 +2,7 @@ package sim
 
 import (
 	"github.com/mikills/sel"
+	"github.com/mikills/sel/finance"
 	"github.com/stretchr/testify/require"
 )
 
@@ -14,7 +15,7 @@ func runTraceReplayMetadataScenario(h *Harness) {
 	context := h.CreditContext()
 	h.AssertTraceReplay(expression, schema, context)
 
-	program, err := sel.NewEngine(sel.WithSchema(schema), sel.WithLimits(defaultLimits())).Compile(expression)
+	program, err := finance.NewEngine(sel.WithSchema(schema), sel.WithLimits(defaultLimits())).Compile(expression)
 	require.NoError(h.T, err, "seed=%d", h.Seed)
 	_, trace, err := program.EvaluateWithTrace(context)
 	require.NoError(h.T, err, "seed=%d", h.Seed)

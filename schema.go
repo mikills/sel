@@ -57,7 +57,7 @@ func ValidateProgram(program *Program, schema *Schema) error {
 	if program == nil || program.expr == nil {
 		return fmt.Errorf("nil program")
 	}
-	validator := newSchemaValidator(schema)
+	validator := newSchemaValidator(schema, program.registered)
 	validator.validateNode(program.expr)
 	if len(validator.errors) > 0 {
 		return ValidationErrors(validator.errors)
@@ -66,10 +66,11 @@ func ValidateProgram(program *Program, schema *Schema) error {
 }
 
 type schemaValidator struct {
-	schema    *Schema
-	scope     validationScope
-	functions map[string]userFunctionSignature
-	errors    []ValidationError
+	schema     *Schema
+	scope      validationScope
+	functions  map[string]userFunctionSignature
+	registered map[string]FunctionSpec
+	errors     []ValidationError
 }
 
 type validationScope struct {
@@ -81,11 +82,12 @@ type userFunctionSignature struct {
 	returnType string
 }
 
-func newSchemaValidator(schema *Schema) *schemaValidator {
+func newSchemaValidator(schema *Schema, registered map[string]FunctionSpec) *schemaValidator {
 	return &schemaValidator{
-		schema:    schema,
-		scope:     validationScope{locals: make(map[string]string)},
-		functions: make(map[string]userFunctionSignature),
+		schema:     schema,
+		scope:      validationScope{locals: make(map[string]string)},
+		functions:  make(map[string]userFunctionSignature),
+		registered: registered,
 	}
 }
 
@@ -174,8 +176,16 @@ func (v *schemaValidator) validateAnnotatedVariableType(node *VariableAssignment
 	)
 }
 
+func (v *schemaValidator) isBuiltinFunction(name string) bool {
+	if _, ok := coreFunctionEvaluators[name]; ok {
+		return true
+	}
+	_, ok := v.registered[name]
+	return ok
+}
+
 func (v *schemaValidator) validateFunctionDefinition(node *FunctionDefinitionNode) {
-	if _, exists := functionEvaluators[node.Name]; exists {
+	if v.isBuiltinFunction(node.Name) {
 		v.addError(CodeInvalidFunction, fmt.Sprintf("cannot redefine built-in function %q", node.Name), node.Name, node.Pos)
 		return
 	}
@@ -226,7 +236,28 @@ func (v *schemaValidator) validateFunctionCall(node *FunctionCallNode) {
 		v.validateUserFunctionCall(node, signature)
 		return
 	}
+	if spec, ok := v.registered[name]; ok {
+		v.validateRegisteredFunctionCall(node, spec)
+		return
+	}
 	v.addError(CodeUnknownFunction, fmt.Sprintf("unknown function %q", name), name, node.Pos)
+}
+
+// validateRegisteredFunctionCall enforces arity for plugin functions using the
+// spec's MinArgs/MaxArgs. Registered functions carry no per-argument type
+// contracts; their return type feeds inference through Result.
+func (v *schemaValidator) validateRegisteredFunctionCall(node *FunctionCallNode, spec FunctionSpec) {
+	if !spec.contract().accepts(len(node.Arguments)) {
+		v.addError(
+			CodeInvalidArgument,
+			fmt.Sprintf("%s expects %s, got %d", node.FunctionName, spec.contract().describe(), len(node.Arguments)),
+			node.FunctionName,
+			node.Pos,
+		)
+	}
+	for _, argument := range node.Arguments {
+		v.validateNode(argument)
+	}
 }
 
 func (v *schemaValidator) validateBuiltinFunctionCall(node *FunctionCallNode, contract functionContract) {
@@ -344,8 +375,6 @@ func isNumericPathSegment(segment string) bool {
 	return true
 }
 
-const unboundedMaxArgs = -1
-
 type functionContract struct {
 	min int
 	max int
@@ -355,13 +384,6 @@ var (
 	exactlyOneArg    = functionContract{min: argCountOne, max: argCountOne}
 	exactlyTwoArgs   = functionContract{min: argCountTwo, max: argCountTwo}
 	exactlyThreeArgs = functionContract{min: argCountThree, max: argCountThree}
-	exactlyFourArgs  = functionContract{min: argCountFour, max: argCountFour}
-	oneToTwoArgs     = functionContract{min: argCountOne, max: argCountTwo}
-	oneToThreeArgs   = functionContract{min: argCountOne, max: argCountThree}
-	oneToFourArgs    = functionContract{min: argCountOne, max: argCountFour}
-	twoToThreeArgs   = functionContract{min: argCountTwo, max: argCountThree}
-	threeToFourArgs  = functionContract{min: argCountThree, max: argCountFour}
-	atLeastFourArgs  = functionContract{min: argCountFour, max: unboundedMaxArgs}
 )
 
 func (c functionContract) accepts(count int) bool {
@@ -379,74 +401,37 @@ func (c functionContract) describe() string {
 }
 
 var builtinFunctionContracts = map[string]functionContract{
-	FunctionFilter:                 exactlyTwoArgs,
-	FunctionLen:                    exactlyOneArg,
-	FunctionSum:                    exactlyOneArg,
-	FunctionSort:                   exactlyOneArg,
-	FunctionDate:                   exactlyOneArg,
-	FunctionDateDiff:               exactlyTwoArgs,
-	FunctionYear:                   exactlyOneArg,
-	FunctionMonth:                  exactlyOneArg,
-	FunctionDay:                    exactlyOneArg,
-	FunctionMin:                    exactlyOneArg,
-	FunctionMax:                    exactlyOneArg,
-	FunctionAvg:                    exactlyOneArg,
-	FunctionGet:                    exactlyThreeArgs,
-	FunctionDecimal:                exactlyOneArg,
-	FunctionMoney:                  exactlyTwoArgs,
-	FunctionAmount:                 exactlyOneArg,
-	FunctionCurrency:               exactlyOneArg,
-	FunctionRound:                  exactlyTwoArgs,
-	FunctionFloor:                  exactlyTwoArgs,
-	FunctionCeil:                   exactlyTwoArgs,
-	FunctionBankers:                exactlyTwoArgs,
-	FunctionRoundUp:                exactlyTwoArgs,
-	FunctionRoundDown:              exactlyTwoArgs,
-	FunctionPMT:                    exactlyThreeArgs,
-	FunctionRemainingBalance:       exactlyFourArgs,
-	FunctionInterestPayment:        exactlyFourArgs,
-	FunctionPrincipalPayment:       exactlyFourArgs,
-	FunctionAmortizationSchedule:   threeToFourArgs,
-	FunctionAPR:                    threeToFourArgs,
-	FunctionNPV:                    exactlyTwoArgs,
-	FunctionIRR:                    exactlyOneArg,
-	FunctionEffectiveAnnualRate:    exactlyTwoArgs,
-	FunctionDTI:                    exactlyTwoArgs,
-	FunctionLTV:                    exactlyTwoArgs,
-	FunctionUtilization:            exactlyTwoArgs,
-	FunctionExpectedLoss:           exactlyThreeArgs,
-	FunctionRiskGrade:              exactlyOneArg,
-	FunctionSigmoid:                exactlyOneArg,
-	FunctionLogit:                  exactlyOneArg,
-	FunctionOdds:                   exactlyOneArg,
-	FunctionProbabilityFromOdds:    exactlyOneArg,
-	FunctionBayesUpdate:            exactlyTwoArgs,
-	FunctionBetaMean:               exactlyTwoArgs,
-	FunctionBetaPosteriorAlpha:     exactlyTwoArgs,
-	FunctionBetaPosteriorBeta:      exactlyTwoArgs,
-	FunctionBetaBinomialPredictive: exactlyThreeArgs,
-	FunctionNormalCDF:              oneToThreeArgs,
-	FunctionZScore:                 exactlyThreeArgs,
-	FunctionLog:                    exactlyOneArg,
-	FunctionExp:                    exactlyOneArg,
-	FunctionPow:                    exactlyTwoArgs,
-	FunctionMap:                    exactlyTwoArgs,
-	FunctionReduce:                 exactlyThreeArgs,
-	FunctionCount:                  exactlyTwoArgs,
-	FunctionAny:                    exactlyTwoArgs,
-	FunctionAll:                    exactlyTwoArgs,
-	FunctionWeightedSum:            exactlyTwoArgs,
-	FunctionDot:                    exactlyTwoArgs,
-	FunctionPercent:                exactlyOneArg,
-	FunctionBPS:                    exactlyOneArg,
-	FunctionRate:                   oneToTwoArgs,
-	FunctionMonthsBetween:          exactlyTwoArgs,
-	FunctionAddMonths:              exactlyTwoArgs,
-	FunctionDayCount:               twoToThreeArgs,
-	FunctionDecision:               oneToFourArgs,
-	FunctionReason:                 twoToThreeArgs,
-	FunctionFailIf:                 twoToThreeArgs,
-	FunctionGrade:                  atLeastFourArgs,
+	FunctionFilter:      exactlyTwoArgs,
+	FunctionLen:         exactlyOneArg,
+	FunctionSum:         exactlyOneArg,
+	FunctionSort:        exactlyOneArg,
+	FunctionDate:        exactlyOneArg,
+	FunctionDateDiff:    exactlyTwoArgs,
+	FunctionYear:        exactlyOneArg,
+	FunctionMonth:       exactlyOneArg,
+	FunctionDay:         exactlyOneArg,
+	FunctionMin:         exactlyOneArg,
+	FunctionMax:         exactlyOneArg,
+	FunctionAvg:         exactlyOneArg,
+	FunctionGet:         exactlyThreeArgs,
+	FunctionDecimal:     exactlyOneArg,
+	FunctionMoney:       exactlyTwoArgs,
+	FunctionAmount:      exactlyOneArg,
+	FunctionCurrency:    exactlyOneArg,
+	FunctionRound:       exactlyTwoArgs,
+	FunctionFloor:       exactlyTwoArgs,
+	FunctionCeil:        exactlyTwoArgs,
+	FunctionBankers:     exactlyTwoArgs,
+	FunctionRoundUp:     exactlyTwoArgs,
+	FunctionRoundDown:   exactlyTwoArgs,
+	FunctionIntDiv:      exactlyTwoArgs,
+	FunctionMap:         exactlyTwoArgs,
+	FunctionReduce:      exactlyThreeArgs,
+	FunctionCount:       exactlyTwoArgs,
+	FunctionAny:         exactlyTwoArgs,
+	FunctionAll:         exactlyTwoArgs,
+	FunctionWeightedSum: exactlyTwoArgs,
+	FunctionDot:         exactlyTwoArgs,
 }
 
 func validateItemPredicateCall(v *schemaValidator, node *FunctionCallNode) {
@@ -480,7 +465,6 @@ func (v *schemaValidator) withTemporaryLocals(names []string, fn func()) {
 const (
 	expectedAny            = "any"
 	expectedArray          = "array"
-	expectedBool           = "bool"
 	expectedDate           = "date"
 	expectedDecimalInput   = "decimal-input"
 	expectedMap            = "map"
@@ -571,6 +555,8 @@ func (v *schemaValidator) inferLiteralType(node ExpressionNode) (string, bool) {
 		return ValueTypeInteger, true
 	case *FloatNode:
 		return ValueTypeFloat, true
+	case *DecimalNode:
+		return ValueTypeDecimal, true
 	case *StringNode:
 		return ValueTypeString, true
 	case *BoolNode:
@@ -635,6 +621,9 @@ func (v *schemaValidator) inferFunctionCallType(node *FunctionCallNode) (string,
 	if signature, ok := v.functions[name]; ok && signature.returnType != "" {
 		return signature.returnType, true
 	}
+	if spec, ok := v.registered[name]; ok && spec.Result != "" {
+		return spec.Result, true
+	}
 	return "", false
 }
 
@@ -680,71 +669,35 @@ func (s *Schema) fieldType(path string) (string, bool) {
 }
 
 var builtinFunctionTypeContracts = map[string]functionTypeContract{
-	FunctionLen:                    {args: []string{expectedAny}, returnType: ValueTypeInteger},
-	FunctionSum:                    {args: []string{expectedArray}},
-	FunctionSort:                   {args: []string{expectedArray}, returnType: ValueTypeArray},
-	FunctionDate:                   {args: []string{expectedString}, returnType: ValueTypeDate},
-	FunctionDateDiff:               {args: []string{expectedDate, expectedDate}, returnType: ValueTypeInteger},
-	FunctionYear:                   {args: []string{expectedDate}, returnType: ValueTypeInteger},
-	FunctionMonth:                  {args: []string{expectedDate}, returnType: ValueTypeInteger},
-	FunctionDay:                    {args: []string{expectedDate}, returnType: ValueTypeInteger},
-	FunctionMin:                    {args: []string{expectedArray}},
-	FunctionMax:                    {args: []string{expectedArray}},
-	FunctionAvg:                    {args: []string{expectedArray}},
-	FunctionGet:                    {args: []string{expectedMap, expectedString, expectedAny}},
-	FunctionDecimal:                {args: []string{expectedDecimalInput}, returnType: ValueTypeDecimal},
-	FunctionMoney:                  {args: []string{expectedDecimalInput, expectedString}, returnType: ValueTypeMoney},
-	FunctionAmount:                 {args: []string{expectedMoney}, returnType: ValueTypeDecimal},
-	FunctionCurrency:               {args: []string{expectedMoney}, returnType: ValueTypeString},
-	FunctionRound:                  {args: []string{expectedNumberOrMoney, ValueTypeInteger}},
-	FunctionFloor:                  {args: []string{expectedNumberOrMoney, ValueTypeInteger}},
-	FunctionCeil:                   {args: []string{expectedNumberOrMoney, ValueTypeInteger}},
-	FunctionBankers:                {args: []string{expectedNumberOrMoney, ValueTypeInteger}},
-	FunctionRoundUp:                {args: []string{expectedNumberOrMoney, ValueTypeInteger}},
-	FunctionRoundDown:              {args: []string{expectedNumberOrMoney, ValueTypeInteger}},
-	FunctionPMT:                    {args: []string{expectedNumber, expectedNumber, expectedNumber}, returnType: ValueTypeDecimal},
-	FunctionRemainingBalance:       {args: []string{expectedNumber, expectedNumber, expectedNumber, expectedNumber}, returnType: ValueTypeDecimal},
-	FunctionInterestPayment:        {args: []string{expectedNumber, expectedNumber, expectedNumber, expectedNumber}, returnType: ValueTypeDecimal},
-	FunctionPrincipalPayment:       {args: []string{expectedNumber, expectedNumber, expectedNumber, expectedNumber}, returnType: ValueTypeDecimal},
-	FunctionAmortizationSchedule:   {args: []string{expectedNumber, expectedNumber, expectedNumber, expectedNumber}, returnType: ValueTypeArray},
-	FunctionAPR:                    {args: []string{expectedNumber, expectedNumber, expectedNumber, expectedNumber}, returnType: ValueTypeDecimal},
-	FunctionNPV:                    {args: []string{expectedNumber, expectedArray}, returnType: ValueTypeDecimal},
-	FunctionIRR:                    {args: []string{expectedArray}, returnType: ValueTypeDecimal},
-	FunctionEffectiveAnnualRate:    {args: []string{expectedNumber, expectedNumber}, returnType: ValueTypeDecimal},
-	FunctionDTI:                    {args: []string{expectedNumber, expectedNumber}, returnType: ValueTypeDecimal},
-	FunctionLTV:                    {args: []string{expectedNumber, expectedNumber}, returnType: ValueTypeDecimal},
-	FunctionUtilization:            {args: []string{expectedNumber, expectedNumber}, returnType: ValueTypeDecimal},
-	FunctionExpectedLoss:           {args: []string{expectedNumber, expectedNumber, expectedNumberOrMoney}},
-	FunctionRiskGrade:              {args: []string{ValueTypeInteger}, returnType: ValueTypeString},
-	FunctionSigmoid:                {args: []string{expectedNumber}, returnType: ValueTypeDecimal},
-	FunctionLogit:                  {args: []string{expectedNumber}, returnType: ValueTypeDecimal},
-	FunctionOdds:                   {args: []string{expectedNumber}, returnType: ValueTypeDecimal},
-	FunctionProbabilityFromOdds:    {args: []string{expectedNumber}, returnType: ValueTypeDecimal},
-	FunctionBayesUpdate:            {args: []string{expectedNumber, expectedNumber}, returnType: ValueTypeDecimal},
-	FunctionBetaMean:               {args: []string{expectedNumber, expectedNumber}, returnType: ValueTypeDecimal},
-	FunctionBetaPosteriorAlpha:     {args: []string{expectedNumber, expectedNumber}, returnType: ValueTypeDecimal},
-	FunctionBetaPosteriorBeta:      {args: []string{expectedNumber, expectedNumber}, returnType: ValueTypeDecimal},
-	FunctionBetaBinomialPredictive: {args: []string{expectedNumber, expectedNumber, expectedNumber}, returnType: ValueTypeDecimal},
-	FunctionNormalCDF:              {args: []string{expectedNumber, expectedNumber, expectedNumber}, returnType: ValueTypeDecimal},
-	FunctionZScore:                 {args: []string{expectedNumber, expectedNumber, expectedNumber}, returnType: ValueTypeDecimal},
-	FunctionLog:                    {args: []string{expectedNumber}, returnType: ValueTypeDecimal},
-	FunctionExp:                    {args: []string{expectedNumber}, returnType: ValueTypeDecimal},
-	FunctionPow:                    {args: []string{expectedNumber, expectedNumber}, returnType: ValueTypeDecimal},
-	FunctionFilter:                 {args: []string{expectedArray}, returnType: ValueTypeArray},
-	FunctionMap:                    {args: []string{expectedArray}, returnType: ValueTypeArray},
-	FunctionReduce:                 {args: []string{expectedArray, expectedAny, expectedAny}},
-	FunctionCount:                  {args: []string{expectedArray}, returnType: ValueTypeInteger},
-	FunctionAny:                    {args: []string{expectedArray}, returnType: ValueTypeBool},
-	FunctionAll:                    {args: []string{expectedArray}, returnType: ValueTypeBool},
-	FunctionWeightedSum:            {args: []string{expectedArray, expectedArray}, returnType: ValueTypeDecimal},
-	FunctionDot:                    {args: []string{expectedArray, expectedArray}, returnType: ValueTypeDecimal},
-	FunctionPercent:                {args: []string{expectedStringOrNumber}, returnType: ValueTypeDecimal},
-	FunctionBPS:                    {args: []string{expectedNumber}, returnType: ValueTypeDecimal},
-	FunctionRate:                   {args: []string{expectedNumber, expectedString}, returnType: ValueTypeDecimal},
-	FunctionMonthsBetween:          {args: []string{expectedDate, expectedDate}, returnType: ValueTypeInteger},
-	FunctionAddMonths:              {args: []string{expectedDate, ValueTypeInteger}, returnType: ValueTypeDate},
-	FunctionDayCount:               {args: []string{expectedDate, expectedDate, expectedString}, returnType: ValueTypeDecimal},
-	FunctionDecision:               {args: []string{expectedString, expectedArray, expectedMap, expectedAny}, returnType: ValueTypeMap},
-	FunctionReason:                 {args: []string{expectedBool, expectedString, expectedString}, returnType: ValueTypeMap},
-	FunctionFailIf:                 {args: []string{expectedBool, expectedString, expectedString}, returnType: ValueTypeMap},
+	FunctionLen:         {args: []string{expectedAny}, returnType: ValueTypeInteger},
+	FunctionSum:         {args: []string{expectedArray}},
+	FunctionSort:        {args: []string{expectedArray}, returnType: ValueTypeArray},
+	FunctionDate:        {args: []string{expectedString}, returnType: ValueTypeDate},
+	FunctionDateDiff:    {args: []string{expectedDate, expectedDate}, returnType: ValueTypeInteger},
+	FunctionYear:        {args: []string{expectedDate}, returnType: ValueTypeInteger},
+	FunctionMonth:       {args: []string{expectedDate}, returnType: ValueTypeInteger},
+	FunctionDay:         {args: []string{expectedDate}, returnType: ValueTypeInteger},
+	FunctionMin:         {args: []string{expectedArray}},
+	FunctionMax:         {args: []string{expectedArray}},
+	FunctionAvg:         {args: []string{expectedArray}},
+	FunctionGet:         {args: []string{expectedMap, expectedString, expectedAny}},
+	FunctionDecimal:     {args: []string{expectedDecimalInput}, returnType: ValueTypeDecimal},
+	FunctionMoney:       {args: []string{expectedDecimalInput, expectedString}, returnType: ValueTypeMoney},
+	FunctionAmount:      {args: []string{expectedMoney}, returnType: ValueTypeDecimal},
+	FunctionCurrency:    {args: []string{expectedMoney}, returnType: ValueTypeString},
+	FunctionRound:       {args: []string{expectedNumberOrMoney, ValueTypeInteger}},
+	FunctionFloor:       {args: []string{expectedNumberOrMoney, ValueTypeInteger}},
+	FunctionCeil:        {args: []string{expectedNumberOrMoney, ValueTypeInteger}},
+	FunctionBankers:     {args: []string{expectedNumberOrMoney, ValueTypeInteger}},
+	FunctionRoundUp:     {args: []string{expectedNumberOrMoney, ValueTypeInteger}},
+	FunctionRoundDown:   {args: []string{expectedNumberOrMoney, ValueTypeInteger}},
+	FunctionIntDiv:      {args: []string{ValueTypeInteger, ValueTypeInteger}, returnType: ValueTypeInteger},
+	FunctionFilter:      {args: []string{expectedArray}, returnType: ValueTypeArray},
+	FunctionMap:         {args: []string{expectedArray}, returnType: ValueTypeArray},
+	FunctionReduce:      {args: []string{expectedArray, expectedAny, expectedAny}},
+	FunctionCount:       {args: []string{expectedArray}, returnType: ValueTypeInteger},
+	FunctionAny:         {args: []string{expectedArray}, returnType: ValueTypeBool},
+	FunctionAll:         {args: []string{expectedArray}, returnType: ValueTypeBool},
+	FunctionWeightedSum: {args: []string{expectedArray, expectedArray}, returnType: ValueTypeDecimal},
+	FunctionDot:         {args: []string{expectedArray, expectedArray}, returnType: ValueTypeDecimal},
 }

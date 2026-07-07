@@ -1,5 +1,30 @@
 # SEL Examples
 
+Many of the examples below call finance functions (`pmt`, `dti`, `ltv`,
+`percent`, `decision`, ...). Those functions live in the plugin package
+`github.com/mikills/sel/finance` and are not part of core `sel`. Compile any
+example that uses them with an engine built via `finance.NewEngine(...)` (see
+[Schema-Aware Compile](#schema-aware-compile)). Core-only examples (arithmetic,
+decimal/money, collections) work with plain `sel`.
+
+## Numeric Semantics
+
+```sel
+1.5 + 2.5                   // exact decimal 4 (decimal-point literals are exact)
+0.1 + 0.2 == 0.3            // TRUE — literals are decimals, not binary floats
+7 / 2                       // exact decimal 3.5, not truncated
+intDiv(7, 2)                // truncating integer division -> 3
+income.annual / 12          // exact decimal monthly income (no remainder lost)
+1 / 3 * 3                   // exactly decimal 1 (no float drift)
+```
+
+A numeric literal with a decimal point is an exact `decimal`; integer literals
+stay integers. Floats enter only through host context data. Mixing a float with a
+decimal or money value is a `TYPE_MISMATCH` — bridge with `decimal(x)`. Integer
+`+`, `-`, `*` are overflow-checked (`NUMERIC_OVERFLOW` on `int64` overflow). On
+host floats, `==` is exact IEEE-754 equality — prefer `decimal` for exact
+equality of computed values.
+
 ## Typed Intermediate Values
 
 ```sel
@@ -76,7 +101,15 @@ decision(
 
 ## Schema-Aware Compile
 
+The expressions above call finance functions, so build the engine through
+`finance.NewEngine(...)`, which pre-registers the finance library:
+
 ```go
+import (
+    "github.com/mikills/sel"
+    "github.com/mikills/sel/finance"
+)
+
 schema := &sel.Schema{Fields: map[string]sel.SchemaField{
     "monthlyIncome":   {Type: sel.ValueTypeDecimal, Description: "Monthly income"},
     "monthlyDebt":     {Type: sel.ValueTypeDecimal, Description: "Monthly debt"},
@@ -84,13 +117,17 @@ schema := &sel.Schema{Fields: map[string]sel.SchemaField{
     "collateralValue": {Type: sel.ValueTypeDecimal, Description: "Collateral value"},
 }}
 
-program, err := sel.CompileWithSchema(expression, schema)
+program, err := finance.NewEngine(sel.WithSchema(schema)).Compile(expression)
 ```
+
+For a core-only expression (no finance functions), plain
+`sel.CompileWithSchema(expression, schema)` is sufficient.
 
 ## Replay Metadata and Trace
 
 ```go
-program, err := sel.NewEngine(sel.WithSchema(schema)).Compile(expression)
+// finance.NewEngine registers the finance functions the expression uses.
+program, err := finance.NewEngine(sel.WithSchema(schema)).Compile(expression)
 if err != nil {
     return err
 }

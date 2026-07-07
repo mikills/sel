@@ -7,8 +7,6 @@ import (
 	"time"
 )
 
-const floatEqualityTolerance = 1e-9
-
 type numericResult struct {
 	isFloat  bool
 	intVal   int64
@@ -18,47 +16,117 @@ type numericResult struct {
 type integerBinaryOp func(left, right int64) (int64, error)
 type floatBinaryOp func(left, right float64) (float64, error)
 
-func evaluatePlusOp(left, right *EvaluationResult) (*EvaluationResult, error) {
+func evaluatePlusOp(state *evalState, left, right *EvaluationResult) (*EvaluationResult, error) {
 	if left.Type == ValueTypeString || right.Type == ValueTypeString {
 		return evaluateStringConcat(left, right)
 	}
 	if result, ok, err := evaluateFastNumericBinary(left, right, addInts, addFloats); ok || err != nil {
 		return result, err
 	}
-	if result, ok, err := evaluateDecimalOrMoneyBinary(left, right, TokenPlus); ok || err != nil {
+	if result, ok, err := evaluateDecimalOrMoneyBinaryLimited(state, left, right, TokenPlus); ok || err != nil {
 		return result, err
 	}
 	return evaluateNumericBinary(left, right, "addition", addInts, addFloats)
 }
 
-func evaluateMinusOp(left, right *EvaluationResult) (*EvaluationResult, error) {
+func evaluateMinusOp(state *evalState, left, right *EvaluationResult) (*EvaluationResult, error) {
 	if result, ok, err := evaluateFastNumericBinary(left, right, subtractInts, subtractFloats); ok || err != nil {
 		return result, err
 	}
-	if result, ok, err := evaluateDecimalOrMoneyBinary(left, right, TokenMinus); ok || err != nil {
+	if result, ok, err := evaluateDecimalOrMoneyBinaryLimited(state, left, right, TokenMinus); ok || err != nil {
 		return result, err
 	}
 	return evaluateNumericBinary(left, right, "subtraction", subtractInts, subtractFloats)
 }
 
-func evaluateMultiplyOp(left, right *EvaluationResult) (*EvaluationResult, error) {
+func evaluateMultiplyOp(state *evalState, left, right *EvaluationResult) (*EvaluationResult, error) {
 	if result, ok, err := evaluateFastNumericBinary(left, right, multiplyInts, multiplyFloats); ok || err != nil {
 		return result, err
 	}
-	if result, ok, err := evaluateDecimalOrMoneyBinary(left, right, TokenMultiply); ok || err != nil {
+	if result, ok, err := evaluateDecimalOrMoneyBinaryLimited(state, left, right, TokenMultiply); ok || err != nil {
 		return result, err
 	}
 	return evaluateNumericBinary(left, right, "multiplication", multiplyInts, multiplyFloats)
 }
 
-func evaluateDivideOp(left, right *EvaluationResult) (*EvaluationResult, error) {
-	if result, ok, err := evaluateFastNumericBinary(left, right, divideInts, divideFloats); ok || err != nil {
+// evaluateDivideOp implements SEL's division semantics:
+//   - int / int yields an EXACT decimal (7 / 2 == 3.5, 6 / 3 == 2), never a
+//     truncated integer. Use the intDiv builtin for truncating integer division.
+//   - if either operand is a float the result stays float (approximate math the
+//     user opted into).
+//   - decimal/money operands fall through to the exact decimal/money path.
+func evaluateDivideOp(state *evalState, left, right *EvaluationResult) (*EvaluationResult, error) {
+	if isNumericValueType(left.Type) && isNumericValueType(right.Type) {
+		return evaluateNumericDivide(left, right)
+	}
+	if result, ok, err := evaluateDecimalOrMoneyBinaryLimited(state, left, right, TokenDivide); ok || err != nil {
 		return result, err
 	}
-	if result, ok, err := evaluateDecimalOrMoneyBinary(left, right, TokenDivide); ok || err != nil {
-		return result, err
+	return nil, diagnosticError(CodeTypeMismatch, fmt.Sprintf("cannot perform division %s and %s", left.Type, right.Type))
+}
+
+func isNumericValueType(valueType string) bool {
+	return valueType == ValueTypeInteger || valueType == ValueTypeFloat
+}
+
+func evaluateNumericDivide(left, right *EvaluationResult) (*EvaluationResult, error) {
+	leftNumber, rightNumber, err := numericOperands(left, right)
+	if err != nil {
+		return nil, diagnosticError(CodeTypeMismatch, fmt.Sprintf("cannot perform division %s and %s", left.Type, right.Type))
 	}
-	return evaluateNumericBinary(left, right, "division", divideInts, divideFloats)
+	if leftNumber.isFloat || rightNumber.isFloat {
+		value, err := divideFloats(leftNumber.floatVal, rightNumber.floatVal)
+		if err != nil {
+			return nil, err
+		}
+		return newEvaluationResult(ValueTypeFloat, value), nil
+	}
+	return exactIntegerDivide(leftNumber.intVal, rightNumber.intVal)
+}
+
+// exactIntegerDivide divides two integers as exact rationals, always returning a
+// decimal so the result type is consistent regardless of whether it is integral.
+func exactIntegerDivide(left, right int64) (*EvaluationResult, error) {
+	if right == 0 {
+		return nil, divisionByZeroError()
+	}
+	quotient, err := decimalFromInt(left).Div(decimalFromInt(right))
+	if err != nil {
+		return nil, err
+	}
+	return newEvaluationResult(ValueTypeDecimal, quotient), nil
+}
+
+// evaluateIntDivFunction implements intDiv(a, b): explicit truncating integer
+// division. Both arguments must be integers; it errors on division by zero and
+// on the MinInt64 / -1 overflow case.
+func evaluateIntDivFunction(node *FunctionCallNode, context *evalState) (*EvaluationResult, error) {
+	if err := requireArgumentCount(node, FunctionIntDiv, argCountTwo); err != nil {
+		return nil, err
+	}
+	dividend, err := integerFunctionArgument(node, context, 0, "dividend")
+	if err != nil {
+		return nil, err
+	}
+	divisor, err := integerFunctionArgument(node, context, 1, "divisor")
+	if err != nil {
+		return nil, err
+	}
+	quotient, err := truncatedIntegerDivide(dividend, divisor)
+	if err != nil {
+		return nil, err
+	}
+	return newEvaluationResult(ValueTypeInteger, quotient), nil
+}
+
+func truncatedIntegerDivide(dividend, divisor int64) (int64, error) {
+	if divisor == 0 {
+		return 0, divisionByZeroError()
+	}
+	if dividend == math.MinInt64 && divisor == -1 {
+		return 0, integerOverflowError("division")
+	}
+	return dividend / divisor, nil
 }
 
 func evaluateModuloOp(left, right *EvaluationResult) (*EvaluationResult, error) {
@@ -176,45 +244,94 @@ func numericFromResult(result *EvaluationResult) (numericResult, error) {
 	}
 }
 
+// addInts adds two int64 values, returning a deterministic overflow error
+// instead of silently wrapping when the result exceeds the int64 range.
 func addInts(left, right int64) (int64, error) {
-	return left + right, nil
+	sum := left + right
+	if (right > 0 && sum < left) || (right < 0 && sum > left) {
+		return 0, integerOverflowError("addition")
+	}
+	return sum, nil
 }
 
 func addFloats(left, right float64) (float64, error) {
-	return left + right, nil
+	return finiteFloatArithmetic(left + right)
 }
 
+// subtractInts subtracts two int64 values with an int64 overflow check.
 func subtractInts(left, right int64) (int64, error) {
-	return left - right, nil
+	diff := left - right
+	if (right < 0 && diff < left) || (right > 0 && diff > left) {
+		return 0, integerOverflowError("subtraction")
+	}
+	return diff, nil
 }
 
 func subtractFloats(left, right float64) (float64, error) {
-	return left - right, nil
+	return finiteFloatArithmetic(left - right)
 }
 
+// multiplyInts multiplies two int64 values with an int64 overflow check. The
+// MinInt64 * -1 case is handled explicitly because the verifying division would
+// itself overflow (and panic) for that pair.
 func multiplyInts(left, right int64) (int64, error) {
-	return left * right, nil
+	if left == 0 || right == 0 {
+		return 0, nil
+	}
+	if (left == math.MinInt64 && right == -1) || (right == math.MinInt64 && left == -1) {
+		return 0, integerOverflowError("multiplication")
+	}
+	product := left * right
+	if product/right != left {
+		return 0, integerOverflowError("multiplication")
+	}
+	return product, nil
 }
 
 func multiplyFloats(left, right float64) (float64, error) {
-	return left * right, nil
-}
-
-func divideInts(left, right int64) (int64, error) {
-	if right == 0 {
-		return 0, errors.New("division by zero")
-	}
-	return left / right, nil
+	return finiteFloatArithmetic(left * right)
 }
 
 func divideFloats(left, right float64) (float64, error) {
 	if right == 0 {
-		return 0, errors.New("division by zero")
+		return 0, divisionByZeroError()
 	}
-	return left / right, nil
+	return finiteFloatArithmetic(left / right)
+}
+
+// integerOverflowError reports an int64 overflow deterministically using the
+// NUMERIC_OVERFLOW diagnostic code.
+func integerOverflowError(operation string) error {
+	return DiagnosticError{Code: CodeNumericOverflow, Message: "integer " + operation + " overflow"}
+}
+
+// divisionByZeroError is the shared diagnostic returned for any division or
+// modulo whose divisor is zero.
+func divisionByZeroError() error {
+	return diagnosticError(CodeInvalidArgument, "division by zero")
+}
+
+// finiteFloatArithmetic backstops float arithmetic: finite operands can still
+// overflow to ±Inf (and Inf-Inf style operations can yield NaN), which must
+// never escape SEL as a value.
+func finiteFloatArithmetic(value float64) (float64, error) {
+	if math.IsInf(value, 0) || math.IsNaN(value) {
+		return 0, DiagnosticError{Code: CodeNumericOverflow, Message: "float arithmetic overflow"}
+	}
+	return value, nil
 }
 
 func evaluateIsEqualOp(left, right *EvaluationResult) (*EvaluationResult, error) {
+	// integer and decimal compare numerically so exact division stays consistent
+	// with equality: 1 / 3 * 3 == 1 is true. Money stays currency-strict and
+	// float equality stays strict-typed.
+	if isIntegerDecimalPair(left, right) {
+		equal, err := equalDecimals(left.Value, right.Value)
+		if err != nil {
+			return nil, err
+		}
+		return newEvaluationResult(ValueTypeBool, equal), nil
+	}
 	if left.Type != right.Type {
 		return newEvaluationResult(ValueTypeBool, false), nil
 	}
@@ -224,6 +341,11 @@ func evaluateIsEqualOp(left, right *EvaluationResult) (*EvaluationResult, error)
 		return nil, err
 	}
 	return newEvaluationResult(ValueTypeBool, equal), nil
+}
+
+func isIntegerDecimalPair(left, right *EvaluationResult) bool {
+	return (left.Type == ValueTypeInteger && right.Type == ValueTypeDecimal) ||
+		(left.Type == ValueTypeDecimal && right.Type == ValueTypeInteger)
 }
 
 func evaluateIsNotEqualOp(left, right *EvaluationResult) (*EvaluationResult, error) {
@@ -263,13 +385,16 @@ func equalIntegers(left, right any) (bool, error) {
 	return leftInt == rightInt, err
 }
 
+// equalFloats compares floats using exact IEEE-754 equality with no tolerance;
+// a tolerance would make == non-transitive. Prefer the decimal type when exact
+// equality of computed values matters.
 func equalFloats(left, right any) (bool, error) {
 	leftFloat, err := toFloat(left)
 	if err != nil {
 		return false, err
 	}
 	rightFloat, err := toFloat(right)
-	return math.Abs(leftFloat-rightFloat) < floatEqualityTolerance, err
+	return leftFloat == rightFloat, err
 }
 
 func equalBools(left, right any) (bool, error) {

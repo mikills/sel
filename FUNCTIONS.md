@@ -2,6 +2,16 @@
 
 This is the standard-library reference. All functions are deterministic.
 
+Functions fall into two groups:
+
+- **Core functions** are always available in the `sel` package (`sel.Compile`,
+  `sel.Evaluate`, `sel.NewEngine`). They cover arithmetic, decimal/money,
+  collections, maps, and basic date components.
+- **Finance functions** (loans, credit/risk, probability, date conventions, and
+  policy helpers) live in the separate plugin package
+  `github.com/mikills/sel/finance` and must be registered on the engine before
+  use. See [Finance Package Functions](#finance-package-functions).
+
 ## Core Constructors
 
 | Function | Returns | Description |
@@ -19,6 +29,25 @@ decimal("1.005")
 money("10.00", "USD")
 amount(money("10", "USD"))
 ```
+
+## Arithmetic
+
+| Function | Returns | Description |
+|---|---|---|
+| `intDiv(a, b)` | integer | Truncating integer division (C-style). Both arguments must be integers. Errors on division by zero and on the `MinInt64 / -1` overflow case. |
+
+The `/` operator on two integers performs **exact decimal division** (`7 / 2` is
+`3.5`, `6 / 3` is decimal `2`), so no remainder is silently lost. Use `intDiv`
+when you specifically want truncating integer division:
+
+```sel
+7 / 2         // decimal 3.5
+intDiv(7, 2)  // integer 3
+```
+
+Integer `+`, `-`, `*` are overflow-checked and error with `NUMERIC_OVERFLOW`
+rather than wrapping. Float `==` uses exact IEEE-754 equality (no tolerance);
+prefer `decimal` for exact equality of computed values.
 
 ## Rounding
 
@@ -38,7 +67,97 @@ round(decimal("1.005"), 2)
 bankersRound(money("10.005", "USD"), 2)
 ```
 
-## Rates
+## Collections and Data Shaping
+
+Collection expression scopes provide:
+
+- `item` — current array item,
+- `index` — zero-based index,
+- `acc` — reduce accumulator for `reduce` only.
+
+| Function | Returns | Description |
+|---|---|---|
+| `filter(array, predicate)` | array | Keep items where predicate is true. |
+| `map(array, expression)` | array | Transform each item. |
+| `reduce(array, initial, expression)` | any | Fold array using `acc` and `item`. |
+| `count(array, predicate)` | integer | Count matching items. |
+| `any(array, predicate)` | bool | True if any item matches. |
+| `all(array, predicate)` | bool | True if all items match. |
+| `len(arrayOrString)` | integer | Length. |
+| `sum(array)` | integer/decimal/float | Sum numeric array (decimal if any element is decimal). |
+| `avg(array)` | integer/decimal/float | Average numeric array. |
+| `min(array)` | integer/decimal/float | Minimum. |
+| `max(array)` | integer/decimal/float | Maximum. |
+| `sort(array)` | array | Sort homogeneous numeric/string array. |
+| `weightedSum(values, weights)` | decimal | Sum of pairwise products (int/decimal elements). |
+| `dot(values, weights)` | decimal | Dot product (int/decimal elements). |
+
+```sel
+count(tradelines, item.daysPastDue > 30)
+map(scores, item + 10)
+reduce([1, 2, 3], 0, acc + item)
+dot(features, coefficients)
+```
+
+Numeric array functions keep the exact/approximate split of the operators: an
+array mixing `float` with `decimal` elements is a `TYPE_MISMATCH`. Convert with
+`decimal(x)` first. `dot` and `weightedSum` are exact and reject `float` elements.
+
+## Maps
+
+| Function | Returns | Description |
+|---|---|---|
+| `get(map, key, default)` | any | Map lookup with default. |
+
+```sel
+get(application, "channel", "unknown")
+```
+
+## Dates
+
+| Function | Returns | Description |
+|---|---|---|
+| `dateDiff(date1, date2)` | integer | Days between dates. |
+| `year(date)` | integer | Year component. |
+| `month(date)` | integer | Month component. |
+| `day(date)` | integer | Day component. |
+
+```sel
+dateDiff(date("2024-01-01"), date("2024-07-01"))
+year(date("2024-07-01"))
+```
+
+Date *convention* helpers (`monthsBetween`, `addMonths`, `dayCount`) live in the
+finance package — see [Date Conventions](#date-conventions).
+
+## Finance Package Functions
+
+The functions below are **not** in the core `sel` package. They are provided by
+the plugin package `github.com/mikills/sel/finance` and must be registered on the
+engine, or calling them yields an "unknown function" error.
+
+Build the engine with `finance.NewEngine(...)`, which pre-registers the whole
+finance library:
+
+```go
+import (
+    "github.com/mikills/sel"
+    "github.com/mikills/sel/finance"
+)
+
+program, err := finance.NewEngine(sel.WithSchema(schema)).Compile(expression)
+```
+
+Or register the specs on a plain engine yourself:
+
+```go
+engine := sel.NewEngine(sel.WithFunctionSpecs(finance.Functions()...))
+```
+
+Registered functions are validated for arity and return type under a schema, but
+not per-argument type (unlike core builtins).
+
+### Rates
 
 | Function | Returns | Description |
 |---|---|---|
@@ -53,7 +172,7 @@ bps(125)
 rate(8.25, "percent")
 ```
 
-## Loan and Finance
+### Loan and Finance
 
 | Function | Returns | Description |
 |---|---|---|
@@ -74,7 +193,7 @@ var payment = pmt(percent("8.25") / 12, 60, loanAmount);
 remainingBalance(percent("8.25") / 12, 60, loanAmount, 12)
 ```
 
-## Credit and Risk
+### Credit and Risk
 
 | Function | Returns | Description |
 |---|---|---|
@@ -89,7 +208,7 @@ var ratio = dti(existingDebt + payment, income.monthly);
 expectedLoss(percent("2"), percent("40"), money("10000", "USD"))
 ```
 
-## Probability, Bayesian, and Statistics
+### Probability, Bayesian, and Statistics
 
 | Function | Returns | Description |
 |---|---|---|
@@ -115,56 +234,10 @@ betaMean(12, 188)
 normalCDF(credit.score, 680, 40)
 ```
 
-## Collections and Data Shaping
-
-Collection expression scopes provide:
-
-- `item` — current array item,
-- `index` — zero-based index,
-- `acc` — reduce accumulator for `reduce` only.
+### Date Conventions
 
 | Function | Returns | Description |
 |---|---|---|
-| `filter(array, predicate)` | array | Keep items where predicate is true. |
-| `map(array, expression)` | array | Transform each item. |
-| `reduce(array, initial, expression)` | any | Fold array using `acc` and `item`. |
-| `count(array, predicate)` | integer | Count matching items. |
-| `any(array, predicate)` | bool | True if any item matches. |
-| `all(array, predicate)` | bool | True if all items match. |
-| `len(arrayOrString)` | integer | Length. |
-| `sum(array)` | integer/float | Sum numeric array. |
-| `avg(array)` | integer/float | Average numeric array. |
-| `min(array)` | integer/float | Minimum. |
-| `max(array)` | integer/float | Maximum. |
-| `sort(array)` | array | Sort homogeneous numeric/string array. |
-| `weightedSum(values, weights)` | decimal | Sum of pairwise products. |
-| `dot(values, weights)` | decimal | Dot product. |
-
-```sel
-count(tradelines, item.daysPastDue > 30)
-map(scores, item + 10)
-reduce([1, 2, 3], 0, acc + item)
-dot(features, coefficients)
-```
-
-## Maps
-
-| Function | Returns | Description |
-|---|---|---|
-| `get(map, key, default)` | any | Map lookup with default. |
-
-```sel
-get(application, "channel", "unknown")
-```
-
-## Date Conventions
-
-| Function | Returns | Description |
-|---|---|---|
-| `dateDiff(date1, date2)` | integer | Days between dates. |
-| `year(date)` | integer | Year component. |
-| `month(date)` | integer | Month component. |
-| `day(date)` | integer | Day component. |
 | `monthsBetween(start, end)` | integer | Whole months between dates. |
 | `addMonths(date, months)` | date | Add calendar months. |
 | `dayCount(start, end)` | decimal | ACT/365 year fraction. |
@@ -174,7 +247,7 @@ get(application, "channel", "unknown")
 dayCount(date("2024-01-01"), date("2024-07-01"), "ACT/365")
 ```
 
-## Policy and Explanation Convenience Helpers
+### Policy and Explanation Convenience Helpers
 
 These helpers are optional. You can also return plain maps directly.
 
@@ -211,4 +284,6 @@ fn name(param1, param2) {
 name(value1, value2)
 ```
 
-Functions can return any SEL value, including maps and arrays.
+Functions can return any SEL value, including maps and arrays. A user function
+body may call finance functions only when the program is compiled with an engine
+that has them registered (see [Finance Package Functions](#finance-package-functions)).

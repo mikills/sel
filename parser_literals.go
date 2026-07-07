@@ -39,10 +39,18 @@ func parseMapPairRange(parser *Parser, token Token, pairRange StringRange, pairs
 	if err != nil {
 		return err
 	}
+	if valueRange.start >= valueRange.end {
+		parser.addError(ErrSyntaxError, "invalid map key-value pair: missing value after colon", token.Pos+colonIndex)
+		return fmt.Errorf("missing map value")
+	}
 	valueNode, err := parseValueRange(token.Value, valueRange.start, valueRange.end)
 	if err != nil {
 		parser.addError(ErrSyntaxError, "error parsing map value: "+err.Error(), token.Pos+valueRange.start)
 		return err
+	}
+	if valueNode == nil {
+		parser.addError(ErrSyntaxError, "invalid map key-value pair: unparsable value", token.Pos+valueRange.start)
+		return fmt.Errorf("invalid map value")
 	}
 
 	pairs[key] = valueNode

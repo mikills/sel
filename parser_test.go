@@ -33,7 +33,7 @@ func TestParseExpressions(t *testing.T) {
 		{
 			name:     "floating with trailing zeros",
 			input:    "0.01",
-			expected: "0.010000",
+			expected: "0.01",
 		},
 		{
 			name:     "variable",
@@ -474,13 +474,13 @@ func TestParseStatementsWithVariables(t *testing.T) {
 		{
 			name:     "complex multi-statement",
 			input:    "var base_price = 100; var tax_rate = 0.08; var total = base_price * (1 + tax_rate)",
-			expected: "var base_price = 100; var tax_rate = 0.080000; var total = (base_price * (1 + tax_rate))",
+			expected: "var base_price = 100; var tax_rate = 0.08; var total = (base_price * (1 + tax_rate))",
 			hasError: false,
 		},
 		{
 			name:     "reference bare variable",
 			input:    "var total = base_price * 1.08",
-			expected: "var total = (base_price * 1.080000)",
+			expected: "var total = (base_price * 1.08)",
 			hasError: false,
 		},
 		{
@@ -507,5 +507,24 @@ func TestParseStatementsWithVariables(t *testing.T) {
 			assert.NotNil(t, expr, "expression should not be nil")
 			assert.Equal(t, tt.expected, expr.String(), "string representation mismatch")
 		})
+	}
+}
+
+func TestMapLiteralMissingValue(t *testing.T) {
+	for _, expression := range []string{`{"":}`, `{"score":}`, `0({"":})0`, `{"a": 1, "b":}`} {
+		if _, err := Compile(expression); err == nil {
+			t.Fatalf("expected syntax error for %q", expression)
+		}
+	}
+}
+
+func TestWhitespaceOnlyElementsRejected(t *testing.T) {
+	for _, expression := range []string{"[\v]", "(\v)", "[\v]\xdb", "\v", "[ ]o", `{"k": ` + "\v" + `}`} {
+		if _, err := Compile(expression); err == nil {
+			result, evalErr := Evaluate(nil, expression, nil)
+			if evalErr == nil && result == nil {
+				t.Fatalf("nil result without error for %q", expression)
+			}
+		}
 	}
 }
