@@ -43,10 +43,16 @@ func buildFunctionSet(specs []FunctionSpec) (map[string]functionEvaluator, map[s
 			return nil, nil, diagnosticError(CodeInvalidFunction, "function spec requires a name")
 		}
 		if spec.Eval == nil {
-			return nil, nil, diagnosticError(CodeInvalidFunction, fmt.Sprintf("function %q requires an evaluator", spec.Name))
+			return nil, nil, diagnosticError(
+				CodeInvalidFunction,
+				fmt.Sprintf("function %q requires an evaluator", spec.Name),
+			)
 		}
 		if _, exists := coreFunctionEvaluators[spec.Name]; exists {
-			return nil, nil, diagnosticError(CodeInvalidFunction, fmt.Sprintf("cannot redefine built-in function %q", spec.Name))
+			return nil, nil, diagnosticError(
+				CodeInvalidFunction,
+				fmt.Sprintf("cannot redefine built-in function %q", spec.Name),
+			)
 		}
 		if _, exists := registered[spec.Name]; exists {
 			return nil, nil, diagnosticError(CodeInvalidFunction, fmt.Sprintf("duplicate function spec %q", spec.Name))

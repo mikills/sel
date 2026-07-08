@@ -37,7 +37,8 @@ func TestCreditSimulation(t *testing.T) {
 		"lgd":           {Type: sel.ValueTypeDecimal},
 		"maxDTI":        {Type: sel.ValueTypeDecimal},
 	}}
-	program, err := finance.NewEngine(sel.WithSchema(schema), sel.WithLimits(sel.Limits{MaxDepth: 128, MaxCollectionItems: 32})).Compile(expression)
+	program, err := finance.NewEngine(sel.WithSchema(schema), sel.WithLimits(sel.Limits{MaxDepth: 128, MaxCollectionItems: 32})).
+		Compile(expression)
 	require.NoError(t, err)
 
 	context := map[string]sel.Value{

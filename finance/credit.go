@@ -9,13 +9,43 @@ import (
 
 func creditFunctions() []sel.FunctionSpec {
 	return []sel.FunctionSpec{
-		{Name: FunctionDTI, MinArgs: argsTwo, MaxArgs: argsTwo, Result: sel.ValueTypeDecimal, Eval: ratioBinding("monthly debt", "monthly income")},
-		{Name: FunctionLTV, MinArgs: argsTwo, MaxArgs: argsTwo, Result: sel.ValueTypeDecimal, Eval: ratioBinding("loan amount", "collateral value")},
-		{Name: FunctionUtilization, MinArgs: argsTwo, MaxArgs: argsTwo, Result: sel.ValueTypeDecimal, Eval: ratioBinding("balance", "credit limit")},
+		{
+			Name:    FunctionDTI,
+			MinArgs: argsTwo,
+			MaxArgs: argsTwo,
+			Result:  sel.ValueTypeDecimal,
+			Eval:    ratioBinding("monthly debt", "monthly income"),
+		},
+		{
+			Name:    FunctionLTV,
+			MinArgs: argsTwo,
+			MaxArgs: argsTwo,
+			Result:  sel.ValueTypeDecimal,
+			Eval:    ratioBinding("loan amount", "collateral value"),
+		},
+		{
+			Name:    FunctionUtilization,
+			MinArgs: argsTwo,
+			MaxArgs: argsTwo,
+			Result:  sel.ValueTypeDecimal,
+			Eval:    ratioBinding("balance", "credit limit"),
+		},
 		{Name: FunctionExpectedLoss, MinArgs: argsThree, MaxArgs: argsThree, Result: "", Eval: evalExpectedLoss},
 		{Name: FunctionRiskGrade, MinArgs: argsOne, MaxArgs: argsOne, Result: sel.ValueTypeString, Eval: evalRiskGrade},
-		{Name: FunctionPercent, MinArgs: argsOne, MaxArgs: argsOne, Result: sel.ValueTypeDecimal, Eval: scaleBinding(100)},
-		{Name: FunctionBPS, MinArgs: argsOne, MaxArgs: argsOne, Result: sel.ValueTypeDecimal, Eval: scaleBinding(10_000)},
+		{
+			Name:    FunctionPercent,
+			MinArgs: argsOne,
+			MaxArgs: argsOne,
+			Result:  sel.ValueTypeDecimal,
+			Eval:    scaleBinding(100),
+		},
+		{
+			Name:    FunctionBPS,
+			MinArgs: argsOne,
+			MaxArgs: argsOne,
+			Result:  sel.ValueTypeDecimal,
+			Eval:    scaleBinding(10_000),
+		},
 		{Name: FunctionRate, MinArgs: argsOne, MaxArgs: argsTwo, Result: sel.ValueTypeDecimal, Eval: evalRate},
 	}
 }

@@ -42,7 +42,11 @@ type UserFunction struct {
 	Closure    map[string]Value
 }
 
-func evaluateUserFunctionCall(function *UserFunction, call *FunctionCallNode, context *evalState) (*EvaluationResult, error) {
+func evaluateUserFunctionCall(
+	function *UserFunction,
+	call *FunctionCallNode,
+	context *evalState,
+) (*EvaluationResult, error) {
 	if len(call.Arguments) != len(function.Parameters) {
 		return nil, fmt.Errorf(
 			"function %s requires exactly %d arguments, got %d",

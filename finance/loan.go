@@ -14,14 +14,44 @@ const maxScheduleRows = 10_000
 func loanFunctions() []sel.FunctionSpec {
 	return []sel.FunctionSpec{
 		{Name: FunctionPMT, MinArgs: argsThree, MaxArgs: argsThree, Result: sel.ValueTypeDecimal, Eval: evalPMT},
-		{Name: FunctionRemainingBalance, MinArgs: argsFour, MaxArgs: argsFour, Result: sel.ValueTypeDecimal, Eval: evalRemainingBalance},
-		{Name: FunctionInterestPayment, MinArgs: argsFour, MaxArgs: argsFour, Result: sel.ValueTypeDecimal, Eval: evalInterestPayment},
-		{Name: FunctionPrincipalPayment, MinArgs: argsFour, MaxArgs: argsFour, Result: sel.ValueTypeDecimal, Eval: evalPrincipalPayment},
-		{Name: FunctionAmortizationSchedule, MinArgs: argsThree, MaxArgs: argsFour, Result: sel.ValueTypeArray, Eval: evalAmortizationSchedule},
+		{
+			Name:    FunctionRemainingBalance,
+			MinArgs: argsFour,
+			MaxArgs: argsFour,
+			Result:  sel.ValueTypeDecimal,
+			Eval:    evalRemainingBalance,
+		},
+		{
+			Name:    FunctionInterestPayment,
+			MinArgs: argsFour,
+			MaxArgs: argsFour,
+			Result:  sel.ValueTypeDecimal,
+			Eval:    evalInterestPayment,
+		},
+		{
+			Name:    FunctionPrincipalPayment,
+			MinArgs: argsFour,
+			MaxArgs: argsFour,
+			Result:  sel.ValueTypeDecimal,
+			Eval:    evalPrincipalPayment,
+		},
+		{
+			Name:    FunctionAmortizationSchedule,
+			MinArgs: argsThree,
+			MaxArgs: argsFour,
+			Result:  sel.ValueTypeArray,
+			Eval:    evalAmortizationSchedule,
+		},
 		{Name: FunctionAPR, MinArgs: argsThree, MaxArgs: argsFour, Result: sel.ValueTypeDecimal, Eval: evalAPR},
 		{Name: FunctionNPV, MinArgs: argsTwo, MaxArgs: argsTwo, Result: sel.ValueTypeDecimal, Eval: evalNPV},
 		{Name: FunctionIRR, MinArgs: argsOne, MaxArgs: argsOne, Result: sel.ValueTypeDecimal, Eval: evalIRR},
-		{Name: FunctionEffectiveAnnualRate, MinArgs: argsTwo, MaxArgs: argsTwo, Result: sel.ValueTypeDecimal, Eval: evalEffectiveAnnualRate},
+		{
+			Name:    FunctionEffectiveAnnualRate,
+			MinArgs: argsTwo,
+			MaxArgs: argsTwo,
+			Result:  sel.ValueTypeDecimal,
+			Eval:    evalEffectiveAnnualRate,
+		},
 	}
 }
 
@@ -104,9 +134,17 @@ func evalAmortizationSchedule(args []sel.Value) (sel.Value, error) {
 	// Each row is allocated before the engine's collection limit can see the
 	// result, so the row count needs its own hard bound.
 	if maxRows > maxScheduleRows {
-		return sel.Value{}, sel.InvalidArgument(fmt.Sprintf("amortization schedule is capped at %d rows; pass an explicit max rows argument", maxScheduleRows))
+		return sel.Value{}, sel.InvalidArgument(
+			fmt.Sprintf(
+				"amortization schedule is capped at %d rows; pass an explicit max rows argument",
+				maxScheduleRows,
+			),
+		)
 	}
-	return sel.Value{Type: sel.ValueTypeArray, Value: calc.BuildAmortizationRows(rate, periods, principal, maxRows)}, nil
+	return sel.Value{
+		Type:  sel.ValueTypeArray,
+		Value: calc.BuildAmortizationRows(rate, periods, principal, maxRows),
+	}, nil
 }
 
 func evalAPR(args []sel.Value) (sel.Value, error) {

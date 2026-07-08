@@ -7,9 +7,21 @@ import (
 
 func dateFunctions() []sel.FunctionSpec {
 	return []sel.FunctionSpec{
-		{Name: FunctionMonthsBetween, MinArgs: argsTwo, MaxArgs: argsTwo, Result: sel.ValueTypeInteger, Eval: evalMonthsBetween},
+		{
+			Name:    FunctionMonthsBetween,
+			MinArgs: argsTwo,
+			MaxArgs: argsTwo,
+			Result:  sel.ValueTypeInteger,
+			Eval:    evalMonthsBetween,
+		},
 		{Name: FunctionAddMonths, MinArgs: argsTwo, MaxArgs: argsTwo, Result: sel.ValueTypeDate, Eval: evalAddMonths},
-		{Name: FunctionDayCount, MinArgs: argsTwo, MaxArgs: argsThree, Result: sel.ValueTypeDecimal, Eval: evalDayCount},
+		{
+			Name:    FunctionDayCount,
+			MinArgs: argsTwo,
+			MaxArgs: argsThree,
+			Result:  sel.ValueTypeDecimal,
+			Eval:    evalDayCount,
+		},
 	}
 }
 

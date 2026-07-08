@@ -62,7 +62,10 @@ func evaluateDivideOp(state *evalState, left, right *EvaluationResult) (*Evaluat
 	if result, ok, err := evaluateDecimalOrMoneyBinaryLimited(state, left, right, TokenDivide); ok || err != nil {
 		return result, err
 	}
-	return nil, diagnosticError(CodeTypeMismatch, fmt.Sprintf("cannot perform division %s and %s", left.Type, right.Type))
+	return nil, diagnosticError(
+		CodeTypeMismatch,
+		fmt.Sprintf("cannot perform division %s and %s", left.Type, right.Type),
+	)
 }
 
 func isNumericValueType(valueType string) bool {
@@ -72,7 +75,10 @@ func isNumericValueType(valueType string) bool {
 func evaluateNumericDivide(left, right *EvaluationResult) (*EvaluationResult, error) {
 	leftNumber, rightNumber, err := numericOperands(left, right)
 	if err != nil {
-		return nil, diagnosticError(CodeTypeMismatch, fmt.Sprintf("cannot perform division %s and %s", left.Type, right.Type))
+		return nil, diagnosticError(
+			CodeTypeMismatch,
+			fmt.Sprintf("cannot perform division %s and %s", left.Type, right.Type),
+		)
 	}
 	if leftNumber.isFloat || rightNumber.isFloat {
 		value, err := divideFloats(leftNumber.floatVal, rightNumber.floatVal)
@@ -201,7 +207,10 @@ func evaluateNumericBinary(
 ) (*EvaluationResult, error) {
 	leftNumber, rightNumber, err := numericOperands(left, right)
 	if err != nil {
-		return nil, diagnosticError(CodeTypeMismatch, fmt.Sprintf("cannot perform %s %s and %s", name, left.Type, right.Type))
+		return nil, diagnosticError(
+			CodeTypeMismatch,
+			fmt.Sprintf("cannot perform %s %s and %s", name, left.Type, right.Type),
+		)
 	}
 
 	if !leftNumber.isFloat && !rightNumber.isFloat {

@@ -41,7 +41,10 @@ func (p *Program) EvaluateWithTrace(vars map[string]Value) (*EvaluationResult, *
 // EvaluateWithTraceContext is the cancellable trace entry point. The trace
 // walker meters steps and call depth and observes ctx cancellation through the
 // same evalState as the normal walker.
-func (p *Program) EvaluateWithTraceContext(ctx context.Context, vars map[string]Value) (*EvaluationResult, *EvaluationTrace, error) {
+func (p *Program) EvaluateWithTraceContext(
+	ctx context.Context,
+	vars map[string]Value,
+) (*EvaluationResult, *EvaluationTrace, error) {
 	if p == nil || p.expr == nil {
 		return nil, nil, errors.New("nil program")
 	}
@@ -145,7 +148,11 @@ func traceValueNode(
 	}
 }
 
-func traceStatementList(node *StatementListNode, context *evalState, trace *EvaluationTrace) (*EvaluationResult, error) {
+func traceStatementList(
+	node *StatementListNode,
+	context *evalState,
+	trace *EvaluationTrace,
+) (*EvaluationResult, error) {
 	var result *EvaluationResult
 	for _, statement := range node.Statements {
 		statementResult, err := traceEvaluate(statement, context, trace)
@@ -157,7 +164,11 @@ func traceStatementList(node *StatementListNode, context *evalState, trace *Eval
 	return result, nil
 }
 
-func traceVariableAssignment(node *VariableAssignmentNode, context *evalState, trace *EvaluationTrace) (*EvaluationResult, error) {
+func traceVariableAssignment(
+	node *VariableAssignmentNode,
+	context *evalState,
+	trace *EvaluationTrace,
+) (*EvaluationResult, error) {
 	result, err := traceEvaluate(node.Expression, context, trace)
 	if err != nil {
 		return nil, err
@@ -200,7 +211,11 @@ func traceConditional(node *ConditionalNode, context *evalState, trace *Evaluati
 	}
 	condBool, err := toBool(condition)
 	if err != nil {
-		return nil, fmt.Errorf("condition in IF statement is not a boolean expression: %v at position %d", err, node.Pos)
+		return nil, fmt.Errorf(
+			"condition in IF statement is not a boolean expression: %v at position %d",
+			err,
+			node.Pos,
+		)
 	}
 	branch := "else"
 	selected := node.ElseBranch
@@ -208,7 +223,15 @@ func traceConditional(node *ConditionalNode, context *evalState, trace *Evaluati
 		branch = "then"
 		selected = node.ThenBranch
 	}
-	trace.recordStep(TraceStep{Expression: node.Condition.String(), Kind: "branch", Name: branch, Type: ValueTypeBool, Value: condBool})
+	trace.recordStep(
+		TraceStep{
+			Expression: node.Condition.String(),
+			Kind:       "branch",
+			Name:       branch,
+			Type:       ValueTypeBool,
+			Value:      condBool,
+		},
+	)
 	return traceEvaluate(selected, context, trace)
 }
 
@@ -217,7 +240,15 @@ func traceVariableRead(node *VariableNode, context *evalState, trace *Evaluation
 	if err != nil {
 		return nil, err
 	}
-	trace.recordStep(TraceStep{Expression: node.String(), Kind: "variable", Name: node.lookupPath(), Type: result.Type, Value: result.Value})
+	trace.recordStep(
+		TraceStep{
+			Expression: node.String(),
+			Kind:       "variable",
+			Name:       node.lookupPath(),
+			Type:       result.Type,
+			Value:      result.Value,
+		},
+	)
 	return result, nil
 }
 
@@ -231,7 +262,15 @@ func traceFunctionCall(node *FunctionCallNode, context *evalState, trace *Evalua
 	if err != nil {
 		return nil, err
 	}
-	trace.recordStep(TraceStep{Expression: node.String(), Kind: "function", Name: node.lookupKey(), Type: result.Type, Value: result.Value})
+	trace.recordStep(
+		TraceStep{
+			Expression: node.String(),
+			Kind:       "function",
+			Name:       node.lookupKey(),
+			Type:       result.Type,
+			Value:      result.Value,
+		},
+	)
 	return result, nil
 }
 

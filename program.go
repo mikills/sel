@@ -175,7 +175,16 @@ func hashSchema(schema *Schema) string {
 	builder.WriteString(schema.ID)
 	for _, key := range keys {
 		field := schema.Fields[key]
-		fmt.Fprintf(&builder, "|%s:%s:%t:%s:%s:%s", key, field.Type, field.Nullable, field.Unit, field.Currency, field.Description)
+		fmt.Fprintf(
+			&builder,
+			"|%s:%s:%t:%s:%s:%s",
+			key,
+			field.Type,
+			field.Nullable,
+			field.Unit,
+			field.Currency,
+			field.Description,
+		)
 	}
 	return hashString(builder.String())
 }

@@ -109,7 +109,10 @@ func evaluateRoundingFunction(
 	}
 	// Rounding to p places builds a 10^p rational; unbounded p is a memory bomb.
 	if places > maxRoundingPlaces {
-		return nil, diagnosticError(CodeInvalidArgument, fmt.Sprintf("%s places must be at most %d", functionName, maxRoundingPlaces))
+		return nil, diagnosticError(
+			CodeInvalidArgument,
+			fmt.Sprintf("%s places must be at most %d", functionName, maxRoundingPlaces),
+		)
 	}
 	rounded, err := roundEvaluationResult(valueResult, int(places), mode)
 	if err != nil {

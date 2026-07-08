@@ -5,8 +5,20 @@ import "github.com/mikills/sel"
 func policyFunctions() []sel.FunctionSpec {
 	return []sel.FunctionSpec{
 		{Name: FunctionDecision, MinArgs: argsOne, MaxArgs: argsFour, Result: sel.ValueTypeMap, Eval: evalDecision},
-		{Name: FunctionReason, MinArgs: argsTwo, MaxArgs: argsThree, Result: sel.ValueTypeMap, Eval: signalBinding("triggered")},
-		{Name: FunctionFailIf, MinArgs: argsTwo, MaxArgs: argsThree, Result: sel.ValueTypeMap, Eval: signalBinding("failed")},
+		{
+			Name:    FunctionReason,
+			MinArgs: argsTwo,
+			MaxArgs: argsThree,
+			Result:  sel.ValueTypeMap,
+			Eval:    signalBinding("triggered"),
+		},
+		{
+			Name:    FunctionFailIf,
+			MinArgs: argsTwo,
+			MaxArgs: argsThree,
+			Result:  sel.ValueTypeMap,
+			Eval:    signalBinding("failed"),
+		},
 		{Name: FunctionGrade, MinArgs: argsFour, MaxArgs: argsVariadic, Result: "", Eval: evalGrade},
 	}
 }
@@ -57,7 +69,9 @@ func signalBinding(conditionField string) func([]sel.Value) (sel.Value, error) {
 
 func evalGrade(args []sel.Value) (sel.Value, error) {
 	if len(args)%2 != 0 {
-		return sel.Value{}, sel.InvalidArgument("grade function requires value, threshold/grade pairs, and default grade")
+		return sel.Value{}, sel.InvalidArgument(
+			"grade function requires value, threshold/grade pairs, and default grade",
+		)
 	}
 	value, err := sel.DecimalArg(args, 0, "grade value")
 	if err != nil {

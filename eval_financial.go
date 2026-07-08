@@ -5,7 +5,11 @@ import "fmt"
 // evaluateDecimalOrMoneyBinaryLimited performs decimal/money arithmetic and
 // enforces MaxDecimalBits on the produced value; a nil or unlimited state
 // skips the check.
-func evaluateDecimalOrMoneyBinaryLimited(state *evalState, left, right *EvaluationResult, op TokenType) (*EvaluationResult, bool, error) {
+func evaluateDecimalOrMoneyBinaryLimited(
+	state *evalState,
+	left, right *EvaluationResult,
+	op TokenType,
+) (*EvaluationResult, bool, error) {
 	if left.Type == ValueTypeMoney || right.Type == ValueTypeMoney {
 		if err := rejectFloatMix(left, right); err != nil {
 			return nil, true, err
@@ -198,7 +202,11 @@ func decimalFromEvaluationResult(result *EvaluationResult) (Decimal, error) {
 	return decimalFromAny(result.Value)
 }
 
-func evaluateDecimalOrMoneyRelational(left, right *EvaluationResult, op string, pos int) (*EvaluationResult, bool, error) {
+func evaluateDecimalOrMoneyRelational(
+	left, right *EvaluationResult,
+	op string,
+	pos int,
+) (*EvaluationResult, bool, error) {
 	if left.Type == ValueTypeMoney || right.Type == ValueTypeMoney {
 		if err := rejectFloatMix(left, right); err != nil {
 			return nil, true, err

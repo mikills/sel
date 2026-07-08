@@ -260,7 +260,11 @@ func (p *Parser) parseOptionalVariableType() (string, error) {
 	}
 	typeName, ok := canonicalValueType(p.getCurrentToken().Value)
 	if !ok {
-		return "", p.addExpectedError(fmt.Sprintf("unknown variable type %q", p.getCurrentToken().Value), p.getCurrentToken(), "known value type")
+		return "", p.addExpectedError(
+			fmt.Sprintf("unknown variable type %q", p.getCurrentToken().Value),
+			p.getCurrentToken(),
+			"known value type",
+		)
 	}
 	p.advance()
 	return typeName, nil
@@ -307,7 +311,11 @@ func (p *Parser) parseFunctionBody(line, pos int) (ExpressionNode, error) {
 		if errors.As(err, &diagnostic) {
 			return nil, diagnostic
 		}
-		return nil, p.addExpectedError("error parsing function body: "+err.Error(), bodyToken, "valid function body expression")
+		return nil, p.addExpectedError(
+			"error parsing function body: "+err.Error(),
+			bodyToken,
+			"valid function body expression",
+		)
 	}
 	p.advance()
 	return body, nil
@@ -330,10 +338,18 @@ func (p *Parser) parseFunctionParameters(line, pos int) ([]string, error) {
 		}
 		name := p.getCurrentToken().Value
 		if strings.Contains(name, ".") {
-			return nil, p.addExpectedError("parameter name cannot contain dots", p.getCurrentToken(), "simple parameter name")
+			return nil, p.addExpectedError(
+				"parameter name cannot contain dots",
+				p.getCurrentToken(),
+				"simple parameter name",
+			)
 		}
 		if _, ok := seen[name]; ok {
-			return nil, p.addExpectedError(fmt.Sprintf("duplicate parameter %s", name), p.getCurrentToken(), "unique parameter name")
+			return nil, p.addExpectedError(
+				fmt.Sprintf("duplicate parameter %s", name),
+				p.getCurrentToken(),
+				"unique parameter name",
+			)
 		}
 		seen[name] = struct{}{}
 		params = append(params, name)
@@ -407,7 +423,11 @@ func ParseExpression(parser *Parser, precedence int) ExpressionNode {
 
 	prefixFn := getPrefixParseFn(parser, token)
 	if prefixFn == nil {
-		parser.addExpectedError(fmt.Sprintf("no prefix parse function for %s found", tokenDisplay(token)), token, expectedExpression)
+		parser.addExpectedError(
+			fmt.Sprintf("no prefix parse function for %s found", tokenDisplay(token)),
+			token,
+			expectedExpression,
+		)
 		return nil
 	}
 
@@ -460,7 +480,11 @@ func getInfixParseFn(parser *Parser, token Token) infixParseFn {
 		return nil
 
 	default:
-		parser.addExpectedError(fmt.Sprintf("no infix parse function for %s found", tokenDisplay(token)), token, "operator")
+		parser.addExpectedError(
+			fmt.Sprintf("no infix parse function for %s found", tokenDisplay(token)),
+			token,
+			"operator",
+		)
 		return nil
 	}
 }
