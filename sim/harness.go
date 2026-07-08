@@ -148,14 +148,26 @@ func (h *Harness) AssertTraceReplay(expression string, schema *sel.Schema, conte
 	require.NotNil(h.T, result, "seed=%d expected trace result", h.Seed)
 	require.NotNil(h.T, trace, "seed=%d expected trace", h.Seed)
 	require.NotEmpty(h.T, trace.Steps, "seed=%d expected trace steps", h.Seed)
-	require.Equal(h.T, program.Metadata(), trace.Metadata, "seed=%d trace metadata should match program metadata", h.Seed)
+	require.Equal(
+		h.T,
+		program.Metadata(),
+		trace.Metadata,
+		"seed=%d trace metadata should match program metadata",
+		h.Seed,
+	)
 	require.NotEmpty(h.T, trace.Metadata.ExpressionHash, "seed=%d expected expression hash", h.Seed)
 	require.NotEmpty(h.T, trace.Metadata.SchemaHash, "seed=%d expected schema hash", h.Seed)
 	require.NotEmpty(h.T, trace.Metadata.FunctionSetHash, "seed=%d expected function-set hash", h.Seed)
 }
 
 func defaultLimits() sel.Limits {
-	return sel.Limits{MaxExpressionLength: 8_192, MaxDepth: 128, MaxCollectionItems: 256, MaxEvaluationSteps: 2_048, MaxTraceSteps: 512}
+	return sel.Limits{
+		MaxExpressionLength: 8_192,
+		MaxDepth:            128,
+		MaxCollectionItems:  256,
+		MaxEvaluationSteps:  2_048,
+		MaxTraceSteps:       512,
+	}
 }
 
 func cloneContext(context map[string]sel.Value) map[string]sel.Value {

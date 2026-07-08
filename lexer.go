@@ -321,7 +321,12 @@ func (l *Lexer) scanRequiredEqualsOperator(tokenType TokenType, value, message s
 	return Token{Type: TokenError, Value: message, Pos: l.start, Line: l.line}
 }
 
-func (l *Lexer) scanOptionalEqualsOperator(singleType TokenType, singleValue string, equalsType TokenType, equalsValue string) Token {
+func (l *Lexer) scanOptionalEqualsOperator(
+	singleType TokenType,
+	singleValue string,
+	equalsType TokenType,
+	equalsValue string,
+) Token {
 	l.advance()
 	if l.pos < len(l.input) && l.input[l.pos] == '=' {
 		l.advance()

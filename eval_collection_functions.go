@@ -124,7 +124,11 @@ func evaluateDotFunction(node *FunctionCallNode, context *evalState) (*Evaluatio
 	return evaluateDotProductLike(node, context, FunctionDot)
 }
 
-func evaluateDotProductLike(node *FunctionCallNode, context *evalState, functionName string) (*EvaluationResult, error) {
+func evaluateDotProductLike(
+	node *FunctionCallNode,
+	context *evalState,
+	functionName string,
+) (*EvaluationResult, error) {
 	if err := requireArgumentCount(node, functionName, 2); err != nil {
 		return nil, err
 	}

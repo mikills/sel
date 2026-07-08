@@ -233,23 +233,9 @@ Note: this is not primarily a public migration/versioning system. It is for dete
 
 ## Current Validation Bar
 
-Before considering a task complete:
+Before considering a task complete, run `make check` (gofmt, vet, tests, race,
+diago). Expected result: Diago overall PASS with no findings.
 
-```bash
-gofmt -w *.go finance/*.go finance/calc/*.go sim/*.go
-go test ./...
-go test -race ./...
-diago -target ./... -race -coverage -deps -u1000 -modernize -output /tmp/sel-diago.txt -summary-limit 100
-```
-
-Expected result: Diago overall PASS with no findings.
-
-Before a release, additionally run active fuzzing (plain `go test` only replays
-the saved corpus; it does not generate new inputs):
-
-```bash
-go test -fuzz=FuzzLexerParser -fuzztime=120s -run='^$' .
-go test -fuzz=FuzzEvaluateDeterministic -fuzztime=120s -run='^$' ./finance/
-```
-
-Expected result: PASS with no new failing inputs written to testdata/fuzz.
+Before a release, additionally run `make fuzz`. Plain `go test` only replays the
+saved corpus; `make fuzz` generates new inputs. Expected result: PASS with no new
+failing inputs written to testdata/fuzz.

@@ -34,7 +34,11 @@ func evaluateExpressionNode(expr ExpressionNode, vars map[string]Value) (*Evalua
 	return evaluateExpressionNodeWithLimits(expr, vars, DefaultLimits())
 }
 
-func evaluateExpressionNodeWithLimits(expr ExpressionNode, vars map[string]Value, limits Limits) (*EvaluationResult, error) {
+func evaluateExpressionNodeWithLimits(
+	expr ExpressionNode,
+	vars map[string]Value,
+	limits Limits,
+) (*EvaluationResult, error) {
 	state := newEvalState(copyEvaluationContext(vars), resolveLimits(limits), context.Background(), nil)
 	return expr.Evaluate(state)
 }

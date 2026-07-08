@@ -279,7 +279,10 @@ func (m Money) String() string {
 
 func (m Money) assertSameCurrency(other Money) error {
 	if m.Currency != other.Currency {
-		return diagnosticError(CodeCurrencyMismatch, fmt.Sprintf("currency mismatch: %s vs %s", m.Currency, other.Currency))
+		return diagnosticError(
+			CodeCurrencyMismatch,
+			fmt.Sprintf("currency mismatch: %s vs %s", m.Currency, other.Currency),
+		)
 	}
 	return nil
 }

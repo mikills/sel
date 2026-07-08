@@ -13,7 +13,10 @@ const (
 
 func requireArgumentCount(node *FunctionCallNode, functionName string, want int) error {
 	if len(node.Arguments) != want {
-		return diagnosticError(CodeInvalidArgument, fmt.Sprintf("%s function requires exactly %d arguments", functionName, want))
+		return diagnosticError(
+			CodeInvalidArgument,
+			fmt.Sprintf("%s function requires exactly %d arguments", functionName, want),
+		)
 	}
 	return nil
 }
@@ -44,7 +47,10 @@ func decimalResult(value Decimal) *EvaluationResult {
 // never escapes SEL as a value; it backstops NewDecimalValueFromFloat.
 func requireFiniteFloat(value float64) error {
 	if math.IsNaN(value) {
-		return diagnosticError(CodeInvalidArgument, "result is undefined (NaN); check function arguments are in a valid domain")
+		return diagnosticError(
+			CodeInvalidArgument,
+			"result is undefined (NaN); check function arguments are in a valid domain",
+		)
 	}
 	if math.IsInf(value, 0) {
 		return diagnosticError(CodeInvalidArgument, "result overflowed to infinity; check function arguments")

@@ -111,7 +111,12 @@ func combineLogicalValues(left, right bool, op TokenType) bool {
 	return left && right
 }
 
-func evaluateBinaryOperator(state *evalState, op TokenType, left, right *EvaluationResult, pos int) (*EvaluationResult, error) {
+func evaluateBinaryOperator(
+	state *evalState,
+	op TokenType,
+	left, right *EvaluationResult,
+	pos int,
+) (*EvaluationResult, error) {
 	if result, ok, err := evaluateArithmeticOperator(state, op, left, right); ok || err != nil {
 		return result, err
 	}
@@ -124,7 +129,11 @@ func evaluateBinaryOperator(state *evalState, op TokenType, left, right *Evaluat
 	return nil, fmt.Errorf("unsupported operator %s", op)
 }
 
-func evaluateArithmeticOperator(state *evalState, op TokenType, left, right *EvaluationResult) (*EvaluationResult, bool, error) {
+func evaluateArithmeticOperator(
+	state *evalState,
+	op TokenType,
+	left, right *EvaluationResult,
+) (*EvaluationResult, bool, error) {
 	var result *EvaluationResult
 	var err error
 	matched := true

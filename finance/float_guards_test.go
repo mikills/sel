@@ -41,7 +41,12 @@ func TestFloatGuards(t *testing.T) {
 		{"exp overflow", "exp(x)", floatVars(map[string]float64{"x": 1000}), sel.CodeInvalidArgument},
 		{"pow nan", "pow(x, y)", floatVars(map[string]float64{"x": -2, "y": 0.5}), sel.CodeInvalidArgument},
 		{"pow overflow", "pow(x, y)", floatVars(map[string]float64{"x": 10, "y": 400}), sel.CodeInvalidArgument},
-		{"float arithmetic overflow", "a * b", floatVars(map[string]float64{"a": 1e308, "b": 1e10}), sel.CodeNumericOverflow},
+		{
+			"float arithmetic overflow",
+			"a * b",
+			floatVars(map[string]float64{"a": 1e308, "b": 1e10}),
+			sel.CodeNumericOverflow,
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

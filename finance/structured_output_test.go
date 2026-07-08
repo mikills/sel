@@ -31,7 +31,8 @@ func TestNestedCollectionExpressions(t *testing.T) {
 }
 
 func TestDecisionPayloadShape(t *testing.T) {
-	program, err := finance.NewEngine().Compile(`decision("REVIEW", [{"code": "HIGH_DTI"}], {"dti": percent("45")}, [{"type": "manual_review"}])`)
+	program, err := finance.NewEngine().
+		Compile(`decision("REVIEW", [{"code": "HIGH_DTI"}], {"dti": percent("45")}, [{"type": "manual_review"}])`)
 	require.NoError(t, err)
 	result, err := program.Evaluate(nil)
 	require.NoError(t, err)

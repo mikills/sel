@@ -186,7 +186,12 @@ func (v *schemaValidator) isBuiltinFunction(name string) bool {
 
 func (v *schemaValidator) validateFunctionDefinition(node *FunctionDefinitionNode) {
 	if v.isBuiltinFunction(node.Name) {
-		v.addError(CodeInvalidFunction, fmt.Sprintf("cannot redefine built-in function %q", node.Name), node.Name, node.Pos)
+		v.addError(
+			CodeInvalidFunction,
+			fmt.Sprintf("cannot redefine built-in function %q", node.Name),
+			node.Name,
+			node.Pos,
+		)
 		return
 	}
 	bodyScope := v.scope.withLocals(node.Parameters)
@@ -195,7 +200,10 @@ func (v *schemaValidator) validateFunctionDefinition(node *FunctionDefinitionNod
 	v.validateNode(node.Body)
 	returnType, _ := v.inferType(node.Body)
 	v.scope = previous
-	v.functions[node.Name] = userFunctionSignature{parameters: append([]string(nil), node.Parameters...), returnType: returnType}
+	v.functions[node.Name] = userFunctionSignature{
+		parameters: append([]string(nil), node.Parameters...),
+		returnType: returnType,
+	}
 	v.scope.locals[node.Name] = ValueTypeFunction
 }
 
@@ -295,7 +303,12 @@ func (v *schemaValidator) validateUserFunctionCall(node *FunctionCallNode, signa
 	if len(node.Arguments) != len(signature.parameters) {
 		v.addError(
 			CodeInvalidArgument,
-			fmt.Sprintf("%s expects %d arguments, got %d", node.FunctionName, len(signature.parameters), len(node.Arguments)),
+			fmt.Sprintf(
+				"%s expects %d arguments, got %d",
+				node.FunctionName,
+				len(signature.parameters),
+				len(node.Arguments),
+			),
 			node.FunctionName,
 			node.Pos,
 		)

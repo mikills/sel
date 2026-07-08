@@ -275,7 +275,11 @@ type numericStats struct {
 	maxDec   Decimal
 }
 
-func numericStatsForRequiredArray(node *FunctionCallNode, context *evalState, functionName string) (numericStats, error) {
+func numericStatsForRequiredArray(
+	node *FunctionCallNode,
+	context *evalState,
+	functionName string,
+) (numericStats, error) {
 	arrayValue, err := singleNumericArrayArgument(node, context, functionName)
 	if err != nil {
 		return numericStats{}, err

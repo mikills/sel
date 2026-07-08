@@ -25,7 +25,12 @@ type evalShared struct {
 // Polling ctx.Err() every step would dominate cost; 1024 keeps latency bounded.
 const cancellationCheckInterval = 1024
 
-func newEvalState(scope map[string]Value, limits Limits, ctx context.Context, functions map[string]functionEvaluator) *evalState {
+func newEvalState(
+	scope map[string]Value,
+	limits Limits,
+	ctx context.Context,
+	functions map[string]functionEvaluator,
+) *evalState {
 	if scope == nil {
 		scope = make(map[string]Value)
 	}
