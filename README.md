@@ -1,6 +1,6 @@
-# SEL — Scenario Expression Language
+# SEL 
 
-SEL (Scenario Expression Language) is a deterministic expression language for calculations, decisions, and structured outputs over known data. It is designed for people and systems that need auditable formulas for finance, credit, risk, policy checks, pricing, eligibility, workflow decisions, and similar rule-heavy scenarios.
+SEL is a deterministic expression language for calculations, decisions, and structured outputs over known data. It is designed for people and systems that need auditable formulas for finance, credit, risk, policy checks, pricing, eligibility, workflow decisions, and similar rule-heavy scenarios.
 
 SEL expressions can be simple:
 
