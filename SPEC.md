@@ -53,6 +53,8 @@ SEL supports:
 | map | `{"decision": "APPROVE", "score": score}` |
 | function | `fn name(args) { expression }` |
 
+Each array element and map value must be a single expression. Declarations (`var` and `fn`) are statements and cannot appear there.
+
 ## Variables and Paths
 
 Variables are referenced directly by path:

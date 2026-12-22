@@ -528,3 +528,19 @@ func TestWhitespaceOnlyElementsRejected(t *testing.T) {
 		}
 	}
 }
+
+func TestLiteralValuesRequireSingleExpression(t *testing.T) {
+	for _, expr := range []string{
+		`[var x = 1]`, `[fn f(x) { x }]`, `{"k": var x = 1}`, `{"k": fn f(x) { x }}`,
+		`[{"k": [1; var x = 2]}]`, `{"k": 1; 2}`,
+	} {
+		t.Run(expr, func(t *testing.T) {
+			_, err := Compile(expr)
+			var diagnostic DiagnosticError
+			require.ErrorAs(t, err, &diagnostic)
+			require.Equal(t, CodeSyntaxError, diagnostic.Code)
+		})
+	}
+	_, err := Compile(`var x = 1; fn f(a) { var b = a + 1; b }; [{"k": f(x)}]`)
+	require.NoError(t, err)
+}
