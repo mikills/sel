@@ -10,7 +10,7 @@ func evaluateDateFunction(node *FunctionCallNode, context *evalState) (*Evaluati
 		return nil, fmt.Errorf("date function requires exactly 1 argument (a string in YYYY-MM-DD format)")
 	}
 
-	argResult, err := node.Arguments[0].Evaluate(context)
+	argResult, err := context.evaluate(node.Arguments[0])
 	if err != nil {
 		return nil, err
 	}
@@ -80,7 +80,7 @@ func singleDateArgument(node *FunctionCallNode, context *evalState, functionName
 }
 
 func evaluatedDateArgument(argument ExpressionNode, context *evalState, functionName string) (time.Time, error) {
-	result, err := argument.Evaluate(context)
+	result, err := context.evaluate(argument)
 	if err != nil {
 		return time.Time{}, err
 	}

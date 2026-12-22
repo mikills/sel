@@ -97,7 +97,7 @@ func shortCircuitValue(leftBool bool, op TokenType) (bool, bool) {
 }
 
 func evaluateRightLogicalBool(right ExpressionNode, context *evalState, op TokenType, pos int) (bool, error) {
-	rightResult, err := right.Evaluate(context)
+	rightResult, err := context.evaluate(right)
 	if err != nil {
 		return false, err
 	}

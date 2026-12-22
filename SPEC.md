@@ -322,7 +322,7 @@ Every compiled program is bounded by a `Limits` contract that is resolved once, 
 - `MaxCollectionItems` — maximum items any collection literal or iteration may span.
 - `MaxEvaluationSteps` — maximum runtime evaluation steps. This is metered at runtime on every node evaluation, every collection iteration, and every user-function call; it is authoritative. A cheap static node-count estimate is still applied at compile time as an early rejection.
 - `MaxCallDepth` — maximum nested user-function call depth.
-- `MaxTraceSteps` — maximum recorded trace steps.
+- `MaxTraceSteps` — maximum recorded trace steps. Tracing observes normal evaluation, including each executed collection expression. Skipped arguments and branches produce no steps.
 - `MaxDecimalBits` — maximum size, in bits, of any decimal produced during evaluation, measured as the larger of the numerator's and denominator's bit lengths of the underlying exact rational. Decimals are exact rationals, so repeated multiply/divide (e.g. iterated compounding, or dividing by awkward rationals) can grow a value's numerator/denominator without bound while staying under the step limit; this cap bounds that growth. Exceeding it is a `LIMIT_EXCEEDED` error. The default (4096 bits, ~1200 decimal digits) is generous headroom for legitimate finance math — a 360-period monthly compounding product fits comfortably.
 
 Limit resolution semantics:

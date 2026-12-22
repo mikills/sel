@@ -25,7 +25,7 @@ func evaluatedArgument(node *FunctionCallNode, context *evalState, index int) (*
 	if index < 0 || index >= len(node.Arguments) {
 		return nil, fmt.Errorf("argument index %d out of range", index)
 	}
-	return node.Arguments[index].Evaluate(context)
+	return context.evaluate(node.Arguments[index])
 }
 
 func integerFunctionArgument(node *FunctionCallNode, context *evalState, index int, name string) (int64, error) {

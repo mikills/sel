@@ -40,5 +40,5 @@ func evaluateExpressionNodeWithLimits(
 	limits Limits,
 ) (*EvaluationResult, error) {
 	state := newEvalState(copyEvaluationContext(vars), resolveLimits(limits), context.Background(), nil)
-	return expr.Evaluate(state)
+	return state.evaluate(expr)
 }

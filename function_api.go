@@ -77,7 +77,7 @@ func functionEvaluatorFromSpec(spec FunctionSpec) functionEvaluator {
 		}
 		args := make([]Value, count)
 		for index, argument := range node.Arguments {
-			result, err := argument.Evaluate(context)
+			result, err := context.evaluate(argument)
 			if err != nil {
 				return nil, err
 			}

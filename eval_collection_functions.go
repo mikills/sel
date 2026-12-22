@@ -19,7 +19,7 @@ func evaluateMapFunction(node *FunctionCallNode, context *evalState) (*Evaluatio
 	itemState := context.withScope(itemScope)
 	for index, item := range items {
 		setCollectionItemContext(itemScope, item, index)
-		value, err := node.Arguments[1].Evaluate(itemState)
+		value, err := itemState.evaluate(node.Arguments[1])
 		if err != nil {
 			return nil, err
 		}
@@ -45,7 +45,7 @@ func evaluateReduceFunction(node *FunctionCallNode, context *evalState) (*Evalua
 	for index, item := range items {
 		setCollectionItemContext(itemScope, item, index)
 		itemScope["acc"] = Value{Type: accumulator.Type, Value: accumulator.Value}
-		accumulator, err = node.Arguments[2].Evaluate(itemState)
+		accumulator, err = itemState.evaluate(node.Arguments[2])
 		if err != nil {
 			return nil, err
 		}

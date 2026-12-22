@@ -4,6 +4,8 @@
 
 ### Fixed
 
+- Tracing observes one evaluation, preserving collection scopes, lazy arguments and runtime step limits.
+
 - Collection bindings shadow outer paths and filter binds the zero-based index.
 
 - Array items and map values reject declarations and statement lists.

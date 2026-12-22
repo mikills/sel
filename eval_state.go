@@ -15,6 +15,7 @@ type evalState struct {
 
 // evalShared is the runtime state visible to every scope of one evaluation.
 type evalShared struct {
+	trace     *EvaluationTrace
 	limits    Limits
 	ctx       context.Context
 	functions map[string]functionEvaluator

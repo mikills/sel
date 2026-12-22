@@ -57,7 +57,7 @@ func evaluateUserFunctionCall(
 	}
 	callScope := copyEvaluationContext(function.Closure)
 	for index, parameter := range function.Parameters {
-		argument, err := call.Arguments[index].Evaluate(context)
+		argument, err := context.evaluate(call.Arguments[index])
 		if err != nil {
 			return nil, fmt.Errorf("error evaluating argument %s for function %s: %w", parameter, function.Name, err)
 		}
@@ -67,7 +67,7 @@ func evaluateUserFunctionCall(
 		return nil, err
 	}
 	defer context.leaveCall()
-	return function.Body.Evaluate(context.withScope(callScope))
+	return context.withScope(callScope).evaluate(function.Body)
 }
 
 func lookupUserFunction(context map[string]Value, name string) (*UserFunction, bool, error) {

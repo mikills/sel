@@ -35,7 +35,7 @@ func evaluateFilterFunction(node *FunctionCallNode, context *evalState) (*Evalua
 }
 
 func evaluateFilterPredicate(predicate ExpressionNode, context *evalState) (bool, error) {
-	result, err := predicate.Evaluate(context)
+	result, err := context.evaluate(predicate)
 	if err != nil {
 		return false, err
 	}
@@ -47,7 +47,7 @@ func evaluateLenFunction(node *FunctionCallNode, context *evalState) (*Evaluatio
 		return nil, fmt.Errorf("len function requires exactly 1 argument")
 	}
 
-	argResult, err := node.Arguments[0].Evaluate(context)
+	argResult, err := context.evaluate(node.Arguments[0])
 	if err != nil {
 		return nil, err
 	}
@@ -168,7 +168,7 @@ func evaluatedArrayArgument(
 	index int,
 	errorPrefix string,
 ) ([]any, error) {
-	result, err := node.Arguments[index].Evaluate(context)
+	result, err := context.evaluate(node.Arguments[index])
 	if err != nil {
 		return nil, err
 	}

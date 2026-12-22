@@ -155,7 +155,7 @@ func (s *StatementListNode) Evaluate(context *evalState) (*EvaluationResult, err
 
 	// Evaluate each statement in order
 	for _, stmt := range s.Statements {
-		result, err = stmt.Evaluate(context)
+		result, err = context.evaluate(stmt)
 		if err != nil {
 			return nil, err
 		}
@@ -188,14 +188,10 @@ func (v *VariableAssignmentNode) Evaluate(context *evalState) (*EvaluationResult
 		return nil, err
 	}
 	// Evaluate the expression on the right side of the assignment
-	result, err := v.Expression.Evaluate(context)
+	result, err := context.evaluate(v.Expression)
 	if err != nil {
 		return nil, err
 	}
-	return v.assign(context, result)
-}
-
-func (v *VariableAssignmentNode) assign(context *evalState, result *EvaluationResult) (*EvaluationResult, error) {
 	if v.TypeName != "" && result.Type != v.TypeName {
 		return nil, diagnosticError(
 			CodeTypeMismatch,
@@ -242,7 +238,7 @@ func (b *BinaryOpNode) Evaluate(context *evalState) (*EvaluationResult, error) {
 	if err := context.tick(); err != nil {
 		return nil, err
 	}
-	left, err := b.Left.Evaluate(context)
+	left, err := context.evaluate(b.Left)
 	if err != nil {
 		return nil, err
 	}
@@ -251,7 +247,7 @@ func (b *BinaryOpNode) Evaluate(context *evalState) (*EvaluationResult, error) {
 		return evaluateLazyLogicalOp(left, b.Right, context, b.Op, b.Pos)
 	}
 
-	right, err := b.Right.Evaluate(context)
+	right, err := context.evaluate(b.Right)
 	if err != nil {
 		return nil, err
 	}
@@ -297,7 +293,7 @@ func (c *ConditionalNode) Evaluate(context *evalState) (*EvaluationResult, error
 	if err := context.tick(); err != nil {
 		return nil, err
 	}
-	condition, err := c.Condition.Evaluate(context)
+	condition, err := context.evaluate(c.Condition)
 	if err != nil {
 		return nil, err
 	}
@@ -307,10 +303,17 @@ func (c *ConditionalNode) Evaluate(context *evalState) (*EvaluationResult, error
 		return nil, fmt.Errorf("condition in IF statement is not a boolean expression: %v at position %d", err, c.Pos)
 	}
 
+	if trace := context.shared.trace; trace != nil && !trace.stepLimitExceeded() {
+		branch := "else"
+		if condBool {
+			branch = "then"
+		}
+		trace.recordStep(TraceStep{Expression: c.Condition.String(), Kind: "branch", Name: branch, Type: ValueTypeBool, Value: condBool})
+	}
 	if condBool {
-		return c.ThenBranch.Evaluate(context)
+		return context.evaluate(c.ThenBranch)
 	} else {
-		return c.ElseBranch.Evaluate(context)
+		return context.evaluate(c.ElseBranch)
 	}
 }
 
@@ -331,7 +334,7 @@ func (a *ArrayNode) Evaluate(context *evalState) (*EvaluationResult, error) {
 	values := make([]any, 0, len(a.Elements))
 
 	for _, element := range a.Elements {
-		result, err := element.Evaluate(context)
+		result, err := context.evaluate(element)
 		if err != nil {
 			return nil, fmt.Errorf("error evaluating array element: %w", err)
 		}
@@ -374,7 +377,7 @@ func (p *PrefixOpNode) Evaluate(context *evalState) (*EvaluationResult, error) {
 	if err := context.tick(); err != nil {
 		return nil, err
 	}
-	right, err := p.Right.Evaluate(context)
+	right, err := context.evaluate(p.Right)
 	if err != nil {
 		return nil, err
 	}
@@ -397,7 +400,7 @@ func (g *GroupNode) Evaluate(context *evalState) (*EvaluationResult, error) {
 	if err := context.tick(); err != nil {
 		return nil, err
 	}
-	return g.Expr.Evaluate(context) // call inner expression
+	return context.evaluate(g.Expr) // call inner expression
 }
 
 func (g *GroupNode) String() string {
@@ -475,7 +478,7 @@ func (m *MapNode) Evaluate(context *evalState) (*EvaluationResult, error) {
 	resultMap := make(map[string]any, len(m.Pairs))
 
 	for key, expr := range m.Pairs {
-		result, err := expr.Evaluate(context)
+		result, err := context.evaluate(expr)
 		if err != nil {
 			return nil, fmt.Errorf("error evaluating map value for key %q: %w", key, err)
 		}
