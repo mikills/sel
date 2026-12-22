@@ -4,6 +4,8 @@
 
 ### Fixed
 
+- Collection bindings shadow outer paths and filter binds the zero-based index.
+
 - Array items and map values reject declarations and statement lists.
 
 - Traced assignments enforce type annotations before storing a value.

@@ -2,7 +2,6 @@ package sel
 
 import (
 	"fmt"
-	"maps"
 	"reflect"
 	"sort"
 )
@@ -18,12 +17,10 @@ func evaluateFilterFunction(node *FunctionCallNode, context *evalState) (*Evalua
 	}
 
 	filteredArray := make([]any, 0, len(arrayValue))
-	itemScope := make(map[string]Value, len(context.scope)+1)
+	itemScope := collectionItemContext(context, false)
 	itemState := context.withScope(itemScope)
-	for _, item := range arrayValue {
-		clear(itemScope)
-		maps.Copy(itemScope, context.scope)
-		itemScope["item"] = Value{Type: getValueType(item), Value: item}
+	for index, item := range arrayValue {
+		setCollectionItemContext(itemScope, item, index)
 
 		keep, err := evaluateFilterPredicate(node.Arguments[1], itemState)
 		if err != nil {

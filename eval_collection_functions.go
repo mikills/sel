@@ -2,7 +2,6 @@ package sel
 
 import (
 	"fmt"
-	"maps"
 )
 
 const collectionContextExtraBindings = argCountThree
@@ -16,10 +15,10 @@ func evaluateMapFunction(node *FunctionCallNode, context *evalState) (*Evaluatio
 		return nil, err
 	}
 	result := make([]any, 0, len(items))
-	itemScope := collectionItemContext(context)
+	itemScope := collectionItemContext(context, false)
 	itemState := context.withScope(itemScope)
 	for index, item := range items {
-		setCollectionItemContext(itemScope, context.scope, item, index)
+		setCollectionItemContext(itemScope, item, index)
 		value, err := node.Arguments[1].Evaluate(itemState)
 		if err != nil {
 			return nil, err
@@ -41,10 +40,10 @@ func evaluateReduceFunction(node *FunctionCallNode, context *evalState) (*Evalua
 	if err != nil {
 		return nil, err
 	}
-	itemScope := collectionItemContext(context)
+	itemScope := collectionItemContext(context, true)
 	itemState := context.withScope(itemScope)
 	for index, item := range items {
-		setCollectionItemContext(itemScope, context.scope, item, index)
+		setCollectionItemContext(itemScope, item, index)
 		itemScope["acc"] = Value{Type: accumulator.Type, Value: accumulator.Value}
 		accumulator, err = node.Arguments[2].Evaluate(itemState)
 		if err != nil {
@@ -63,10 +62,10 @@ func evaluateCountFunction(node *FunctionCallNode, context *evalState) (*Evaluat
 		return nil, err
 	}
 	count := int64(0)
-	itemScope := collectionItemContext(context)
+	itemScope := collectionItemContext(context, false)
 	itemState := context.withScope(itemScope)
 	for index, item := range items {
-		setCollectionItemContext(itemScope, context.scope, item, index)
+		setCollectionItemContext(itemScope, item, index)
 		keep, err := evaluateFilterPredicate(node.Arguments[1], itemState)
 		if err != nil {
 			return nil, err
@@ -98,10 +97,10 @@ func evaluateQuantifierFunction(node *FunctionCallNode, context *evalState, anyM
 	if err != nil {
 		return nil, err
 	}
-	itemScope := collectionItemContext(context)
+	itemScope := collectionItemContext(context, false)
 	itemState := context.withScope(itemScope)
 	for index, item := range items {
-		setCollectionItemContext(itemScope, context.scope, item, index)
+		setCollectionItemContext(itemScope, item, index)
 		keep, err := evaluateFilterPredicate(node.Arguments[1], itemState)
 		if err != nil {
 			return nil, err
@@ -190,13 +189,19 @@ func errMismatchedArrayLengths(functionName string) error {
 	return &ExpressionError{Type: ErrSyntaxError, Message: functionName + " arrays must have the same length"}
 }
 
-func collectionItemContext(context *evalState) map[string]Value {
-	return make(map[string]Value, len(context.scope)+collectionContextExtraBindings)
+func collectionItemContext(context *evalState, reduce bool) map[string]Value {
+	scope := make(map[string]Value, len(context.scope)+collectionContextExtraBindings)
+	// Flat dotted keys take precedence in path lookup, so shadow the whole root.
+	for path, value := range context.scope {
+		root := pathRoot(path)
+		if root != "item" && root != "index" && !(reduce && root == "acc") {
+			scope[path] = value
+		}
+	}
+	return scope
 }
 
-func setCollectionItemContext(itemScope, parentScope map[string]Value, item any, index int) {
-	clear(itemScope)
-	maps.Copy(itemScope, parentScope)
+func setCollectionItemContext(itemScope map[string]Value, item any, index int) {
 	itemScope["item"] = Value{Type: getValueType(item), Value: item}
 	itemScope["index"] = Value{Type: ValueTypeInteger, Value: int64(index)}
 }

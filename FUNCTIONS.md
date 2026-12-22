@@ -72,7 +72,7 @@ bankersRound(money("10.005", "USD"), 2)
 Collection expression scopes provide:
 
 - `item` — current array item,
-- `index` — zero-based index,
+- `index` — zero-based index (including in `filter`),
 - `acc` — reduce accumulator for `reduce` only.
 
 | Function | Returns | Description |

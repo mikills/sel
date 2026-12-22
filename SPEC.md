@@ -65,7 +65,7 @@ credit.score
 orders.0.total
 ```
 
-Schema validation checks paths, arithmetic operands and built-in argument types before execution. Unknown types are checked at runtime. Local variables and function parameters shadow schema paths by root name.
+Schema validation checks paths, arithmetic operands and built-in argument types before execution. Unknown types are checked at runtime. Local variables and function parameters shadow schema paths by root name. Collection expressions bind `item` and zero-based `index`, and `reduce` also binds `acc`. These bindings shadow outer names and their dotted paths for the duration of the expression.
 
 ## Variables
 
