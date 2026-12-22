@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- Schema validation reports TYPE_MISMATCH for incompatible arithmetic operands and invalid len arguments.
+
 ### Added
 
 - `DefaultLimits()` returning sane, default-on resource limits. Zero limit fields

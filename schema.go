@@ -71,6 +71,7 @@ type schemaValidator struct {
 	functions  map[string]userFunctionSignature
 	registered map[string]FunctionSpec
 	errors     []ValidationError
+	optional   bool
 }
 
 type validationScope struct {
@@ -115,21 +116,96 @@ func (v *schemaValidator) validateDeclarationNode(node ExpressionNode) bool {
 	return true
 }
 
+// Defer arithmetic and length checks on paths that may never execute.
+func (v *schemaValidator) validateBranch(node ExpressionNode, required bool) {
+	previous := v.optional
+	v.optional = previous || !required
+	v.validateNode(node)
+	v.optional = previous
+}
+
 func (v *schemaValidator) validateOperatorNode(node ExpressionNode) bool {
 	switch n := node.(type) {
 	case *BinaryOpNode:
 		v.validateNode(n.Left)
+		if isLogicalOperator(n.Op) {
+			left, known := n.Left.(*BoolNode)
+			required := false
+			if known {
+				_, skip := shortCircuitValue(left.Value, n.Op)
+				required = !skip
+			}
+			v.validateBranch(n.Right, required)
+			return true
+		}
 		v.validateNode(n.Right)
+		if !v.optional {
+			v.validateArithmetic(n)
+		}
 	case *PrefixOpNode:
 		v.validateNode(n.Right)
+		if n.Op == TokenMinus && !v.optional {
+			if typ, ok := v.inferType(n.Right); ok && !isNumericType(typ) {
+				v.addError(CodeTypeMismatch, "unary - expects a number, got "+typ, "-", n.Pos)
+			}
+		}
 	case *ConditionalNode:
 		v.validateNode(n.Condition)
-		v.validateNode(n.ThenBranch)
-		v.validateNode(n.ElseBranch)
+		condition, known := n.Condition.(*BoolNode)
+		v.validateBranch(n.ThenBranch, known && condition.Value)
+		v.validateBranch(n.ElseBranch, known && !condition.Value)
 	default:
 		return false
 	}
 	return true
+}
+
+func (v *schemaValidator) validateArithmetic(n *BinaryOpNode) {
+	switch n.Op {
+	case TokenPlus, TokenMinus, TokenMultiply, TokenDivide, TokenModulo:
+	default:
+		return
+	}
+	left, lok := v.inferType(n.Left)
+	right, rok := v.inferType(n.Right)
+	op := getOperatorSymbol(n.Op)
+	if n.Op == TokenModulo {
+		for _, typ := range []string{left, right} {
+			if typ != "" && typ != ValueTypeInteger {
+				v.addError(CodeTypeMismatch, "% expects integers, got "+typ, op, n.Pos)
+				return
+			}
+		}
+		return
+	}
+	if !lok || !rok {
+		return
+	}
+	if arithmeticTypesCompatible(n.Op, left, right) {
+		return
+	}
+	v.addError(CodeTypeMismatch, fmt.Sprintf("cannot apply %s to %s and %s", op, left, right), op, n.Pos)
+}
+
+func arithmeticTypesCompatible(op TokenType, left, right string) bool {
+	if op == TokenPlus && (left == ValueTypeString || right == ValueTypeString) {
+		return left == right
+	}
+	// Decimal and money operations can parse numeric strings at runtime.
+	if left == ValueTypeMoney || right == ValueTypeMoney {
+		switch op {
+		case TokenPlus, TokenMinus:
+			return left == right
+		case TokenMultiply:
+			return left != right && (expectedTypeAccepts(expectedDecimalInput, left) || expectedTypeAccepts(expectedDecimalInput, right))
+		case TokenDivide:
+			return left == ValueTypeMoney && (right == ValueTypeMoney || expectedTypeAccepts(expectedDecimalInput, right))
+		}
+	}
+	if left == ValueTypeDecimal || right == ValueTypeDecimal {
+		return expectedTypeAccepts(expectedDecimalInput, left) && expectedTypeAccepts(expectedDecimalInput, right)
+	}
+	return isNumericType(left) && isNumericType(right)
 }
 
 func (v *schemaValidator) validateValueNode(node ExpressionNode) {
@@ -281,8 +357,8 @@ func (v *schemaValidator) validateBuiltinFunctionCall(node *FunctionCallNode, co
 	if v.validateCollectionFunctionCall(node) {
 		return
 	}
-	for _, argument := range node.Arguments {
-		v.validateNode(argument)
+	for i, argument := range node.Arguments {
+		v.validateBranch(argument, node.lookupKey() != FunctionGet || i != 2)
 	}
 }
 
@@ -452,7 +528,7 @@ func validateItemPredicateCall(v *schemaValidator, node *FunctionCallNode) {
 		v.validateNode(node.Arguments[0])
 	}
 	if len(node.Arguments) > 1 {
-		v.withTemporaryLocals([]string{"item", "index"}, func() { v.validateNode(node.Arguments[1]) })
+		v.withTemporaryLocals([]string{"item", "index"}, func() { v.validateBranch(node.Arguments[1], false) })
 	}
 }
 
@@ -464,7 +540,7 @@ func validateReduceCall(v *schemaValidator, node *FunctionCallNode) {
 		v.validateNode(node.Arguments[1])
 	}
 	if len(node.Arguments) > 2 {
-		v.withTemporaryLocals([]string{"item", "index", "acc"}, func() { v.validateNode(node.Arguments[2]) })
+		v.withTemporaryLocals([]string{"item", "index", "acc"}, func() { v.validateBranch(node.Arguments[2], false) })
 	}
 }
 
@@ -485,6 +561,7 @@ const (
 	expectedNumber         = "number"
 	expectedNumberOrMoney  = "number-or-money"
 	expectedString         = "string"
+	expectedStringOrArray  = "string-or-array"
 	expectedStringOrNumber = "string-or-number"
 )
 
@@ -507,7 +584,7 @@ func (v *schemaValidator) validateBuiltinArgumentTypes(node *FunctionCallNode) {
 }
 
 func (v *schemaValidator) validateArgumentType(node *FunctionCallNode, index int, expected string) {
-	if expected == expectedAny {
+	if expected == expectedAny || (expected == expectedStringOrArray && v.optional) {
 		return
 	}
 	actual, ok := v.inferType(node.Arguments[index])
@@ -528,7 +605,8 @@ func (v *schemaValidator) validateArgumentType(node *FunctionCallNode, index int
 type typeAcceptor func(actual string) bool
 
 var expectedTypeAcceptors = map[string]typeAcceptor{
-	expectedNumber: isNumericType,
+	expectedNumber:        isNumericType,
+	expectedStringOrArray: func(actual string) bool { return actual == ValueTypeString || actual == ValueTypeArray },
 	expectedDecimalInput: func(actual string) bool {
 		return isNumericType(actual) || actual == ValueTypeString
 	},
@@ -618,6 +696,9 @@ func (v *schemaValidator) inferExpressionType(node ExpressionNode) (string, bool
 func (v *schemaValidator) inferVariableType(node *VariableNode) (string, bool) {
 	path := node.lookupPath()
 	if typeName, ok := v.scope.typeOf(pathRoot(path)); ok {
+		if path != pathRoot(path) {
+			return "", false
+		}
 		return typeName, typeName != ""
 	}
 	if v.schema == nil {
@@ -635,7 +716,7 @@ func (v *schemaValidator) inferFunctionCallType(node *FunctionCallNode) (string,
 		return signature.returnType, true
 	}
 	if spec, ok := v.registered[name]; ok && spec.Result != "" {
-		return spec.Result, true
+		return canonicalValueType(spec.Result)
 	}
 	return "", false
 }
@@ -673,16 +754,16 @@ func (s *Schema) fieldType(path string) (string, bool) {
 		return "", false
 	}
 	if field, ok := s.Fields[path]; ok {
-		return field.Type, field.Type != ""
+		return canonicalValueType(field.Type)
 	}
 	if field, ok := s.Fields[wildcardNumericPath(path)]; ok {
-		return field.Type, field.Type != ""
+		return canonicalValueType(field.Type)
 	}
 	return "", false
 }
 
 var builtinFunctionTypeContracts = map[string]functionTypeContract{
-	FunctionLen:         {args: []string{expectedAny}, returnType: ValueTypeInteger},
+	FunctionLen:         {args: []string{expectedStringOrArray}, returnType: ValueTypeInteger},
 	FunctionSum:         {args: []string{expectedArray}},
 	FunctionSort:        {args: []string{expectedArray}, returnType: ValueTypeArray},
 	FunctionDate:        {args: []string{expectedString}, returnType: ValueTypeDate},

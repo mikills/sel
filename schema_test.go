@@ -82,3 +82,41 @@ func TestSchemaTypeMismatch(t *testing.T) {
 		})
 	}
 }
+
+func TestSchemaAllowsSkippedExpressions(t *testing.T) {
+	schema := &Schema{Fields: map[string]SchemaField{"name": {Type: ValueTypeString}, "flag": {Type: ValueTypeBool}}}
+	vars := map[string]Value{"name": {Type: ValueTypeString, Value: "abc"}, "flag": {Type: ValueTypeBool, Value: true}}
+	for _, expr := range []string{
+		"IF flag THEN 1 ELSE name * 2", "flag OR -name", "FALSE AND name % 2",
+		`get({"x": 1}, "x", len(2))`, "map([], -name)", "IF TRUE THEN 1 ELSE -name",
+	} {
+		t.Run(expr, func(t *testing.T) {
+			p, err := CompileWithSchema(expr, schema)
+			require.NoError(t, err)
+			_, err = p.Evaluate(vars)
+			require.NoError(t, err)
+		})
+	}
+}
+
+func TestSchemaOperatorAndLengthTypes(t *testing.T) {
+	schema := &Schema{Fields: map[string]SchemaField{
+		"name": {Type: ValueTypeString}, "amount": {Type: ValueTypeDecimal},
+		"dynamic": {}, "opaque": {Type: "unknown"}, "items": {Type: ValueTypeArray},
+	}}
+	for _, expr := range []string{"-name", "name % 2", "2 % name", "len(amount)", "name + 2", "name * 2", "items - 1", "TRUE AND -name", "IF TRUE THEN -name ELSE 1"} {
+		t.Run(expr, func(t *testing.T) {
+			_, err := CompileWithSchema(expr, schema)
+			var errs ValidationErrors
+			require.ErrorAs(t, err, &errs)
+			require.Equal(t, CodeTypeMismatch, errs[0].Code)
+		})
+	}
+	for _, expr := range []string{
+		"-dynamic", "opaque % 2", "len(opaque)", "len(items)", "len(name)", "name + name",
+		"name * amount", `len(get({}, "x", name))`, `var obj = {"x": 2}; obj.x % 2`, "map(items, -item)",
+	} {
+		_, err := CompileWithSchema(expr, schema)
+		require.NoError(t, err, expr)
+	}
+}

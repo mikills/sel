@@ -63,7 +63,7 @@ credit.score
 orders.0.total
 ```
 
-Schema validation can verify dataset paths before execution. Local variables and function parameters shadow schema paths by root name.
+Schema validation checks paths, arithmetic operands and built-in argument types before execution. Unknown types are checked at runtime. Local variables and function parameters shadow schema paths by root name.
 
 ## Variables
 
