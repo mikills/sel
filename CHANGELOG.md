@@ -4,6 +4,8 @@
 
 ### Fixed
 
+- Integer argument errors identify the actual type and numeric value across built-ins and plugins.
+
 - Schemas accept paths into unexpanded maps and arrays. Bracket indexing reports a syntax error with the dotted syntax.
 
 - Tracing observes one evaluation, preserving collection scopes, lazy arguments and runtime step limits.

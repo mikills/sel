@@ -103,7 +103,7 @@ func evaluateRoundingFunction(
 	if err != nil {
 		return nil, err
 	}
-	places, err := integerArgument(node.Arguments[1], context)
+	places, err := integerFunctionArgument(node, context, 1, "places argument")
 	if err != nil {
 		return nil, err
 	}
@@ -135,17 +135,6 @@ func roundEvaluationResult(result *EvaluationResult, places int, mode RoundingMo
 		return nil, err
 	}
 	return newEvaluationResult(ValueTypeDecimal, decimal.Round(places, mode)), nil
-}
-
-func integerArgument(argument ExpressionNode, context *evalState) (int64, error) {
-	result, err := context.evaluate(argument)
-	if err != nil {
-		return 0, err
-	}
-	if result.Type != ValueTypeInteger {
-		return 0, fmt.Errorf("places argument must be an integer")
-	}
-	return toInt(result.Value)
 }
 
 func singleMoneyArgument(node *FunctionCallNode, context *evalState, functionName string) (Money, error) {

@@ -177,10 +177,7 @@ func IntArg(args []Value, index int, name string) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
-	if arg.Type != ValueTypeInteger {
-		return 0, diagnosticError(CodeTypeMismatch, fmt.Sprintf("%s must be an integer", name))
-	}
-	return toInt(arg.Value)
+	return integerValue(arg, name)
 }
 
 // StringArg extracts a string argument.

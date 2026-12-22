@@ -182,3 +182,22 @@ func TestDecimalLiterals(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, ValueTypeDecimal, sum.Type)
 }
+
+func TestIntegerArgumentDiagnostics(t *testing.T) {
+	for _, tc := range []struct{ expr, detail string }{
+		{`intDiv("three",2)`, "got string"},
+		{`intDiv(3,1.5)`, "got decimal 1.5"},
+		{`round(1,"two")`, "got string"},
+		{`round(1,1 / 3)`, "got decimal 1/3"},
+		{`round(1,0.5)`, "got decimal 0.5"},
+	} {
+		t.Run(tc.expr, func(t *testing.T) {
+			_, err := Evaluate(nil, tc.expr, nil)
+			assertDiagnosticCode(t, err, CodeTypeMismatch)
+			require.ErrorContains(t, err, tc.detail)
+		})
+	}
+	_, err := IntArg([]Value{{Type: ValueTypeFloat, Value: 1.25}}, 0, "periods")
+	assertDiagnosticCode(t, err, CodeTypeMismatch)
+	require.ErrorContains(t, err, "got float 1.25")
+}

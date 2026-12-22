@@ -60,7 +60,7 @@ prefer `decimal` for exact equality of computed values.
 | `roundUp(value, places)` | Away-from-zero rounding. |
 | `roundDown(value, places)` | Toward-zero rounding. |
 
-`value` may be decimal-compatible or money.
+`value` may be decimal-compatible or money. `places` must be an integer. Integer argument errors report the actual type and include the value for decimals and floats.
 
 ```sel
 round(decimal("1.005"), 2)
