@@ -427,6 +427,22 @@ func (s *Schema) hasPath(path string) bool {
 	if _, ok := s.Fields[wildcardNumericPath(path)]; ok {
 		return true
 	}
+	if s.hasChildren(path) {
+		return true
+	}
+	for i := strings.LastIndexByte(path, '.'); i >= 0; i = strings.LastIndexByte(path[:i], '.') {
+		parent := path[:i]
+		if typ, ok := s.fieldType(parent); ok {
+			if s.hasChildren(parent) {
+				return false
+			}
+			return typ == ValueTypeMap || (typ == ValueTypeArray && isNumericPathSegment(pathRoot(path[i+1:])))
+		}
+	}
+	return false
+}
+
+func (s *Schema) hasChildren(path string) bool {
 	prefix := path + "."
 	wildPrefix := wildcardNumericPath(path) + "."
 	for field := range s.Fields {

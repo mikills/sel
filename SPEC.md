@@ -65,6 +65,10 @@ credit.score
 orders.0.total
 ```
 
+Numeric path segments index arrays from zero. Write `amounts.0` for the first element. Brackets delimit array literals, so `amounts[0]` is a syntax error.
+
+A map or array declared without child fields permits dynamic paths, with numeric indices for arrays. When children are declared, validation checks those paths.
+
 Schema validation checks paths, arithmetic operands and built-in argument types before execution. Unknown types are checked at runtime. Local variables and function parameters shadow schema paths by root name. Collection expressions bind `item` and zero-based `index`, and `reduce` also binds `acc`. These bindings shadow outer names and their dotted paths for the duration of the expression.
 
 ## Variables

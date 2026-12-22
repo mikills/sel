@@ -4,6 +4,8 @@
 
 ### Fixed
 
+- Schemas accept paths into unexpanded maps and arrays. Bracket indexing reports a syntax error with the dotted syntax.
+
 - Tracing observes one evaluation, preserving collection scopes, lazy arguments and runtime step limits.
 
 - Collection bindings shadow outer paths and filter binds the zero-based index.

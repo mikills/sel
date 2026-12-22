@@ -451,6 +451,10 @@ func ParseExpression(parser *Parser, precedence int) ExpressionNode {
 		}
 	}
 
+	if next := parser.getCurrentToken(); next.Type == TokenArray {
+		parser.addExpectedError("bracket indexing is unsupported, use a dotted path such as amounts.0", next, "operator or statement separator")
+		return nil
+	}
 	return leftExp
 }
 
