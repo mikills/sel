@@ -170,8 +170,9 @@ func (v *schemaValidator) validateArithmetic(n *BinaryOpNode) {
 	right, rok := v.inferType(n.Right)
 	op := getOperatorSymbol(n.Op)
 	if n.Op == TokenModulo {
+		// A number declared as decimal can hold an integer value at runtime.
 		for _, typ := range []string{left, right} {
-			if typ != "" && typ != ValueTypeInteger {
+			if typ != "" && !isNumericType(typ) {
 				v.addError(CodeTypeMismatch, "% expects integers, got "+typ, op, n.Pos)
 				return
 			}

@@ -113,7 +113,7 @@ func TestSchemaOperatorAndLengthTypes(t *testing.T) {
 		})
 	}
 	for _, expr := range []string{
-		"-dynamic", "opaque % 2", "len(opaque)", "len(items)", "len(name)", "name + name",
+		"-dynamic", "opaque % 2", "amount % 2", "len(opaque)", "len(items)", "len(name)", "name + name",
 		"name * amount", `len(get({}, "x", name))`, `var obj = {"x": 2}; obj.x % 2`, "map(items, -item)",
 	} {
 		_, err := CompileWithSchema(expr, schema)
