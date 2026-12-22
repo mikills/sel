@@ -201,3 +201,29 @@ func TestIntegerArgumentDiagnostics(t *testing.T) {
 	assertDiagnosticCode(t, err, CodeTypeMismatch)
 	require.ErrorContains(t, err, "got float 1.25")
 }
+
+func TestExactAverageAndMixedDecimal(t *testing.T) {
+	vars := floatVars(map[string]float64{"f": 1.5, "tenth": 0.1, "inf": math.Inf(1)})
+	for expr, want := range map[string]string{
+		"-avg([1,2])": "-1.5", "avg([1,2]) * 1.5": "2.25", "avg([1,0,0]) * 3.0": "1",
+		"avg([9223372036854775807,9223372036854775806])": "9223372036854775806.5",
+		"f * 1.5": "2.25", "1.5 / f": "1", "avg([f, 2.5])": "2",
+		"tenth + 0.0": "0.1000000000000000055511151231257827021181583404541015625",
+	} {
+		t.Run(expr, func(t *testing.T) {
+			got, err := Evaluate(nil, expr, vars)
+			require.NoError(t, err)
+			require.Equal(t, ValueTypeDecimal, got.Type)
+			require.Zero(t, got.Value.(Decimal).Cmp(mustDecimal(t, want)))
+		})
+	}
+	for _, expr := range []string{"f < 2.0", "1.0 <= f", "len(sort([f, 2.5])) == 2"} {
+		got, err := Evaluate(nil, expr, vars)
+		require.NoError(t, err)
+		require.Equal(t, true, got.Value)
+	}
+	for _, expr := range []string{`money(1,"USD") * f`, `f < money(1,"USD")`, `money(1,"USD") + money(1,"EUR")`, "inf + 0.5", "sum([inf, 1.0])"} {
+		_, err := Evaluate(nil, expr, vars)
+		require.Error(t, err, expr)
+	}
+}

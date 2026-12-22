@@ -215,10 +215,6 @@ func asAnySlice(value any) ([]any, bool) {
 	return items, true
 }
 
-// numericDomain classifies a numeric array. int and decimal share the exact
-// domain (decimal wins, ints promote exactly); float is a separate approximate
-// domain. Mixing float with decimal is rejected, mirroring the operator rules,
-// so approximation is never silently laundered into an exact result.
 type numericDomain int
 
 const (
@@ -227,35 +223,26 @@ const (
 	domainDecimal
 )
 
-// classifyNumericDomain determines the numeric domain of an array and rejects
-// float/decimal mixing and non-numeric elements.
 func classifyNumericDomain(items []any, functionName string) (numericDomain, error) {
 	domain := domainInt
 	for _, item := range items {
 		switch getValueType(item) {
 		case ValueTypeInteger:
 		case ValueTypeFloat:
-			if domain == domainDecimal {
-				return 0, errFloatDecimalMix(functionName)
+			f, _ := floatValue(item)
+			if err := requireFiniteFloat(f); err != nil {
+				return 0, err
 			}
-			domain = domainFloat
+			if domain != domainDecimal {
+				domain = domainFloat
+			}
 		case ValueTypeDecimal:
-			if domain == domainFloat {
-				return 0, errFloatDecimalMix(functionName)
-			}
 			domain = domainDecimal
 		default:
 			return 0, fmt.Errorf("%s function can only operate on arrays of numbers, found %T", functionName, item)
 		}
 	}
 	return domain, nil
-}
-
-func errFloatDecimalMix(functionName string) error {
-	return diagnosticError(
-		CodeTypeMismatch,
-		fmt.Sprintf("%s cannot mix float with decimal; convert with decimal(x)", functionName),
-	)
 }
 
 type numericStats struct {
@@ -307,8 +294,8 @@ func numericFromAny(value any) (numericResult, error) {
 
 func (s *numericStats) add(item any, first bool, functionName string) error {
 	s.count++
-	if s.domain == domainDecimal {
-		return s.addDecimal(item, first, functionName)
+	if s.domain == domainDecimal || (s.domain == domainInt && functionName == FunctionAvg) {
+		return s.addDecimal(item, first)
 	}
 	number, err := numericFromAny(item)
 	if err != nil {
@@ -340,10 +327,10 @@ func (s *numericStats) addNumber(number numericResult, first bool) {
 	}
 }
 
-func (s *numericStats) addDecimal(item any, first bool, functionName string) error {
-	decimal, ok := decimalFromNumericItem(item)
-	if !ok {
-		return fmt.Errorf("%s function can only operate on arrays of numbers, found %T", functionName, item)
+func (s *numericStats) addDecimal(item any, first bool) error {
+	decimal, err := decimalOperand(item)
+	if err != nil {
+		return err
 	}
 	s.sumDec = s.sumDec.Add(decimal)
 	if first {
@@ -357,15 +344,6 @@ func (s *numericStats) addDecimal(item any, first bool, functionName string) err
 		s.maxDec = decimal
 	}
 	return nil
-}
-
-// decimalFromNumericItem converts an exact numeric element (integer or decimal)
-// to Decimal. Float is excluded by domain classification.
-func decimalFromNumericItem(item any) (Decimal, bool) {
-	if decimal, ok := decimalValue(item); ok {
-		return decimal, true
-	}
-	return decimalFromInteger(item)
 }
 
 func (s numericStats) sumResult() *EvaluationResult {
@@ -402,16 +380,15 @@ func (s numericStats) maxResult() *EvaluationResult {
 }
 
 func (s numericStats) averageResult() *EvaluationResult {
-	if s.domain == domainDecimal {
-		// count is guaranteed positive: avg rejects empty arrays upstream.
-		average, _ := s.sumDec.Div(decimalFromInt(int64(s.count)))
-		return newEvaluationResult(ValueTypeDecimal, average)
+	if s.domain == domainFloat {
+		return newEvaluationResult(ValueTypeFloat, s.sumFloat/float64(s.count))
 	}
-	average := s.sumFloat / float64(s.count)
-	if s.domain == domainFloat || average != float64(int64(average)) {
-		return newEvaluationResult(ValueTypeFloat, average)
+	// avg rejects empty inputs, so the divisor is positive.
+	average, _ := s.sumDec.Div(decimalFromInt(int64(s.count)))
+	if s.domain == domainInt && average.value.IsInt() && average.value.Num().IsInt64() {
+		return newEvaluationResult(ValueTypeInteger, average.value.Num().Int64())
 	}
-	return newEvaluationResult(ValueTypeInteger, int64(average))
+	return decimalResult(average)
 }
 
 type sortableKind int
@@ -425,7 +402,6 @@ const (
 type sortableTally struct {
 	sawString  bool
 	sawNumber  bool
-	sawFloat   bool
 	sawDecimal bool
 }
 
@@ -437,7 +413,8 @@ func (t *sortableTally) observe(item any) error {
 		t.sawNumber = true
 	case ValueTypeFloat:
 		t.sawNumber = true
-		t.sawFloat = true
+		f, _ := floatValue(item)
+		return requireFiniteFloat(f)
 	case ValueTypeDecimal:
 		t.sawNumber = true
 		t.sawDecimal = true
@@ -450,9 +427,6 @@ func (t *sortableTally) observe(item any) error {
 func (t sortableTally) kind() (sortableKind, error) {
 	if t.sawString && t.sawNumber {
 		return 0, fmt.Errorf("cannot sort an array with both strings and numbers")
-	}
-	if t.sawFloat && t.sawDecimal {
-		return 0, errFloatDecimalMix(FunctionSort)
 	}
 	if t.sawString {
 		return sortableStrings, nil
@@ -492,8 +466,8 @@ func stringLess(left, right any) bool {
 }
 
 func decimalLess(left, right any) bool {
-	leftDecimal, _ := decimalFromNumericItem(left)
-	rightDecimal, _ := decimalFromNumericItem(right)
+	leftDecimal, _ := decimalOperand(left)
+	rightDecimal, _ := decimalOperand(right)
 	return leftDecimal.Cmp(rightDecimal) < 0
 }
 

@@ -5,17 +5,11 @@
 ### Fixed
 
 - Integer argument errors identify the actual type and numeric value across built-ins and plugins.
-
 - Schemas accept paths into unexpanded maps and arrays. Bracket indexing reports a syntax error with the dotted syntax.
-
 - Tracing observes one evaluation, preserving collection scopes, lazy arguments and runtime step limits.
-
 - Collection bindings shadow outer paths and filter binds the zero-based index.
-
 - Array items and map values reject declarations and statement lists.
-
 - Traced assignments enforce type annotations before storing a value.
-
 - Schema validation reports TYPE_MISMATCH for incompatible arithmetic operands and invalid len arguments.
 
 ### Added
@@ -88,7 +82,7 @@
   wrapping on `int64` overflow.
 - **Breaking (semantics):** `int / int` now returns an exact `decimal` (`7 / 2`
   is `3.5`, `6 / 3` is decimal `2`) instead of truncating. If either operand is
-  a float the result stays float. Use the new `intDiv(a, b)` for truncating
+  a float and the other is a float or integer, the result stays float. Use the new `intDiv(a, b)` for truncating
   integer division. `%` is unchanged.
 - **Breaking (semantics):** float `==` now uses exact IEEE-754 equality instead
   of a `1e-9` tolerance (the tolerance made `==` non-transitive). Prefer
@@ -98,13 +92,10 @@
   floats. Integer literals stay integers. Floats enter SEL only through host
   context data or float-returning host builtins. As a result `0.1 + 0.2 == 0.3`
   is now `TRUE`, and `var r: float = 1.5` is a `TYPE_MISMATCH` (use `decimal`).
-- **Breaking (semantics):** arithmetic, relational, and array-reduction
-  operations that mix a `float` with a `decimal` or `money` value now raise
-  `TYPE_MISMATCH` instead of silently coercing the float. Bridge explicitly with
-  `decimal(x)`. `int` still combines with `decimal` (exact) and `float` (float).
-  `sum`, `min`, `max`, `avg`, and `sort` now return `decimal` over decimal
-  arrays and sort decimals by exact value; `dot` and `weightedSum` reject
-  `float` elements.
+- Fractional integer averages now return exact decimals. Unary minus accepts decimals. Mixed float and
+  decimal arithmetic, ordering, reductions and sorting preserve the stored
+  binary value of each finite float. Money operations, `dot` and `weightedSum`
+  still reject float operands.
 - Float-valued functions and float arithmetic now reject non-finite results:
   invalid domains (e.g. `log` of a non-positive number, `logit` outside
   `0 < p < 1`) and NaN/overflow results surface as `INVALID_ARGUMENT` /

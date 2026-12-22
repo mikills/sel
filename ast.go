@@ -387,7 +387,8 @@ func (p *PrefixOpNode) Evaluate(context *evalState) (*EvaluationResult, error) {
 		return nil, fmt.Errorf("unknown prefix operator %d at position %d", p.Op, p.Pos)
 	}
 
-	return evaluator(right, p.Pos)
+	result, err := evaluator(right, p.Pos)
+	return result, firstError(err, enforceResultDecimalBits(context, result))
 }
 
 type GroupNode struct {

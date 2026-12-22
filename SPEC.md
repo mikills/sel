@@ -69,7 +69,7 @@ Numeric path segments index arrays from zero. Write `amounts.0` for the first el
 
 A map or array declared without child fields permits dynamic paths, with numeric indices for arrays. When children are declared, validation checks those paths.
 
-Schema validation checks paths, arithmetic operands and built-in argument types before execution. Unknown types are checked at runtime. Local variables and function parameters shadow schema paths by root name. Collection expressions bind `item` and zero-based `index`, and `reduce` also binds `acc`. These bindings shadow outer names and their dotted paths for the duration of the expression.
+Schema validation checks paths, arithmetic operands and built-in argument types before execution. Unknown types are checked at runtime. Arithmetic and length checks are deferred in branches that may be skipped. Local variables and function parameters shadow schema paths by root name. Collection expressions bind `item` and zero-based `index`, and `reduce` also binds `acc`. These bindings shadow outer names and their dotted paths for the duration of the expression.
 
 ## Variables
 
@@ -143,14 +143,14 @@ SEL's numeric behaviour is deterministic and favours exactness:
   a binary float. Integer literals (`42`) stay integers. Floats enter SEL only
   through host context data (an injected `float64`) or float-returning host
   builtins. Because literals are exact, `0.1 + 0.2 == 0.3` is `TRUE`.
-- **No implicit float/decimal mixing.** Arithmetic or comparison that mixes a
-  float with a decimal or money value is a `TYPE_MISMATCH` error; bridge
-  explicitly with `decimal(x)`. `int` combines with `decimal` (staying exact) and
-  with `float` (staying float) as usual, but `float` and `decimal` never combine
-  silently — approximate values are never laundered into an exact result. The same
-  rule applies element-wise to array functions (`sum`, `min`, `max`, `avg`,
-  `sort`, `dot`, `weightedSum`): an array mixing float with decimal elements
-  errors.
+- **Mixed decimal arithmetic.** Arithmetic and ordering with a decimal
+  preserve the exact binary value of a finite host float as a rational. A host
+  float `1.5` is exactly `3/2`, while a host float `0.1` is slightly greater
+  than the decimal literal `0.1`. Money operations still reject float operands.
+  Numeric reductions and sorting use the same conversion for mixed decimal
+  arrays. `dot` and `weightedSum` require explicit conversion of floats.
+- **Exact averages.** Integer arrays yield an integer for a whole average and
+  an exact decimal otherwise. Unary minus preserves decimal precision. For example, `avg([1, 2]) * 1.5` is decimal `2.25`.
 - **Checked integer arithmetic.** `+`, `-`, `*`, and unary `-` on integers detect
   `int64` overflow and return a `NUMERIC_OVERFLOW` error instead of silently
   wrapping. `MinInt64 * -1` and negating `MinInt64` are overflow.
@@ -161,9 +161,8 @@ SEL's numeric behaviour is deterministic and favours exactness:
 - **Truncating integer division.** Use `intDiv(a, b)` when you explicitly want C-style
   truncating integer division (`intDiv(7, 2)` is `3`). Both arguments must be
   integers; it errors on division by zero and on the `MinInt64 / -1` overflow case.
-- **Float opt-in.** If either operand of `/` is a float, the result stays float —
-  you have opted into approximate math. Mixed int/float arithmetic follows the
-  usual promotion rules. Floats never combine with decimal or money (see above).
+- **Float opt-in.** Arithmetic combining floats with integers or other
+  floats stays in the float domain, including division.
 - **`%` is integer-only** and unchanged.
 - **Integer and decimal compare numerically.** `==`, `!=`, `<`, `<=`, `>`, and
   `>=` between an integer and a decimal convert the integer to an exact decimal

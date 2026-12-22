@@ -637,13 +637,12 @@ func TestEvaluateSumFunction(t *testing.T) {
 			},
 		},
 		{
-			name:       "error: sum mixing host float and decimal literal",
+			name:       "sum mixing host float and decimal literal",
 			expression: "sum([f, 2.5])",
 			data: map[string]Value{
 				"f": {Type: ValueTypeFloat, Value: float64(1.5)},
 			},
-			expected:  nil,
-			expectErr: true,
+			expected: decimalEvalResult(t, "4"),
 		},
 		{
 			name:       "sum of empty array",
@@ -1168,12 +1167,12 @@ func TestArrayNumericFunctions(t *testing.T) {
 			},
 		},
 		{
-			name:       "avg integers with float result",
+			name:       "avg integers with fractional decimal result",
 			expression: "avg([1, 2, 3, 4])",
 			data:       nil,
 			expected: &EvaluationResult{
-				Type:  ValueTypeFloat,
-				Value: float64(2.5),
+				Type:  ValueTypeDecimal,
+				Value: mustDecimal(t, "2.5"),
 			},
 		},
 		{

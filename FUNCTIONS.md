@@ -85,7 +85,7 @@ Collection expression scopes provide:
 | `all(array, predicate)` | bool | True if all items match. |
 | `len(arrayOrString)` | integer | Length. |
 | `sum(array)` | integer/decimal/float | Sum numeric array (decimal if any element is decimal). |
-| `avg(array)` | integer/decimal/float | Average numeric array. |
+| `avg(array)` | integer/decimal/float | Integer inputs give an integer for whole averages and an exact decimal for fractions. |
 | `min(array)` | integer/decimal/float | Minimum. |
 | `max(array)` | integer/decimal/float | Maximum. |
 | `sort(array)` | array | Sort homogeneous numeric/string array. |
@@ -99,9 +99,8 @@ reduce([1, 2, 3], 0, acc + item)
 dot(features, coefficients)
 ```
 
-Numeric array functions keep the exact/approximate split of the operators: an
-array mixing `float` with `decimal` elements is a `TYPE_MISMATCH`. Convert with
-`decimal(x)` first. `dot` and `weightedSum` are exact and reject `float` elements.
+With decimal elements, `sum`, `avg`, `min`, `max` and `sort` use the exact
+binary value of each finite float. `dot` and `weightedSum` reject float elements.
 
 ## Maps
 
