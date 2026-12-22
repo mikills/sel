@@ -173,8 +173,7 @@ func traceVariableAssignment(
 	if err != nil {
 		return nil, err
 	}
-	context.scope[node.Name] = Value{Type: result.Type, Value: result.Value}
-	return result, nil
+	return node.assign(context, result)
 }
 
 func traceBinaryOp(node *BinaryOpNode, context *evalState, trace *EvaluationTrace) (*EvaluationResult, error) {

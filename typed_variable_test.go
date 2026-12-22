@@ -49,3 +49,16 @@ func TestTypedVariableUnknownType(t *testing.T) {
 	require.Equal(t, CodeSyntaxError, diagnostic.Code)
 	require.Equal(t, "known value type", diagnostic.Expected)
 }
+
+func TestTracedVariableAnnotation(t *testing.T) {
+	p, err := Compile("var score: string = input; score")
+	require.NoError(t, err)
+	vars := map[string]Value{"input": {Type: ValueTypeInteger, Value: int64(720)}}
+	_, want := p.Evaluate(vars)
+	require.Error(t, want)
+	got, trace, err := p.EvaluateWithTrace(vars)
+	require.EqualError(t, err, want.Error())
+	require.Nil(t, got)
+	require.Nil(t, trace.Result)
+	require.NotEmpty(t, trace.Steps)
+}

@@ -4,6 +4,8 @@
 
 ### Fixed
 
+- Traced assignments enforce type annotations before storing a value.
+
 - Schema validation reports TYPE_MISMATCH for incompatible arithmetic operands and invalid len arguments.
 
 ### Added

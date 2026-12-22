@@ -88,7 +88,7 @@ var principal: money = money("25000", "USD");
 var ratio: decimal = dti(monthlyDebt, monthlyIncome);
 ```
 
-Supported annotation types are `integer`, `float`, `string`, `bool`, `array`, `date`, `function`, `map`, `decimal`, and `money`. An annotation is checked during schema validation when the expression type is knowable and is always enforced at evaluation time. A decimal-point literal is a `decimal`, so `var r: decimal = 1.5` is valid while `var r: float = 1.5` is a `TYPE_MISMATCH`; a `float` annotation matches only host-provided float values.
+Supported annotation types are `integer`, `float`, `string`, `bool`, `array`, `date`, `function`, `map`, `decimal`, and `money`. An annotation is checked during schema validation when the expression type is knowable and is enforced during both normal and traced evaluation. A decimal-point literal is a `decimal`, so `var r: decimal = 1.5` is valid while `var r: float = 1.5` is a `TYPE_MISMATCH`; a `float` annotation matches only host-provided float values.
 
 Assignments mutate only the current evaluation context.
 

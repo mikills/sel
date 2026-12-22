@@ -192,6 +192,10 @@ func (v *VariableAssignmentNode) Evaluate(context *evalState) (*EvaluationResult
 	if err != nil {
 		return nil, err
 	}
+	return v.assign(context, result)
+}
+
+func (v *VariableAssignmentNode) assign(context *evalState, result *EvaluationResult) (*EvaluationResult, error) {
 	if v.TypeName != "" && result.Type != v.TypeName {
 		return nil, diagnosticError(
 			CodeTypeMismatch,
