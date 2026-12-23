@@ -84,6 +84,10 @@ func evaluatedDateArgument(argument ExpressionNode, context *evalState, function
 	if err != nil {
 		return time.Time{}, err
 	}
+	// A host passes a date as ISO text.
+	if result, err = annotatedResult(ValueTypeDate, result); err != nil {
+		return time.Time{}, err
+	}
 	if result.Type != ValueTypeDate {
 		return time.Time{}, fmt.Errorf("%s function requires date arguments, got %s", functionName, result.Type)
 	}

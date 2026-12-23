@@ -626,6 +626,7 @@ type typeAcceptor func(actual string) bool
 var expectedTypeAcceptors = map[string]typeAcceptor{
 	expectedNumber:        isNumericType,
 	expectedStringOrArray: func(actual string) bool { return actual == ValueTypeString || actual == ValueTypeArray },
+	expectedDate:          func(actual string) bool { return actual == ValueTypeString },
 	expectedDecimalInput: func(actual string) bool {
 		return isNumericType(actual) || actual == ValueTypeString
 	},

@@ -1053,7 +1053,7 @@ func TestDateAccessorFunctions(t *testing.T) {
 		},
 		{
 			name:       "error: year with non-date argument",
-			expression: `year("2023-06-15")`,
+			expression: `year("soon")`,
 			data:       nil,
 			expected:   nil,
 			expectErr:  true,

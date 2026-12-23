@@ -10,6 +10,7 @@
 - Collection bindings shadow outer paths and filter binds the zero-based index.
 - Array items and map values reject declarations and statement lists.
 - Traced assignments enforce type annotations before storing a value.
+- Date functions and `date` annotations accept an ISO date string, and a `decimal` annotation accepts an integer.
 - Schema validation reports TYPE_MISMATCH for incompatible arithmetic operands and invalid len arguments.
 
 ### Added

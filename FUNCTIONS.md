@@ -117,7 +117,7 @@ get(application, "channel", "unknown")
 | Function | Returns | Description |
 |---|---|---|
 | `dateDiff(date1, date2)` | integer | Days between dates. |
-| `year(date)` | integer | Year component. |
+| `year(date)` | integer | Year component. Date functions also accept ISO date text. |
 | `month(date)` | integer | Month component. |
 | `day(date)` | integer | Day component. |
 

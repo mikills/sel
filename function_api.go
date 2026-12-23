@@ -225,8 +225,12 @@ func DateArg(args []Value, index int, name string) (time.Time, error) {
 	if err != nil {
 		return time.Time{}, err
 	}
-	value, ok := arg.Value.(time.Time)
-	if arg.Type != ValueTypeDate || !ok {
+	result, err := annotatedResult(ValueTypeDate, (*EvaluationResult)(&arg))
+	if err != nil {
+		return time.Time{}, err
+	}
+	value, ok := result.Value.(time.Time)
+	if result.Type != ValueTypeDate || !ok {
 		return time.Time{}, diagnosticError(CodeTypeMismatch, fmt.Sprintf("%s must be a date", name))
 	}
 	return value, nil
