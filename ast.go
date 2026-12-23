@@ -192,6 +192,10 @@ func (v *VariableAssignmentNode) Evaluate(context *evalState) (*EvaluationResult
 	if err != nil {
 		return nil, err
 	}
+	result, err = annotatedResult(v.TypeName, result)
+	if err != nil {
+		return nil, err
+	}
 	if v.TypeName != "" && result.Type != v.TypeName {
 		return nil, diagnosticError(
 			CodeTypeMismatch,
@@ -205,6 +209,25 @@ func (v *VariableAssignmentNode) Evaluate(context *evalState) (*EvaluationResult
 		Value: result.Value,
 	}
 
+	return result, nil
+}
+
+// annotatedResult gives an integer as an exact decimal, and an ISO date string
+// as a date, when the annotation asks for one. A host passes both plain forms.
+func annotatedResult(typeName string, result *EvaluationResult) (*EvaluationResult, error) {
+	switch {
+	case typeName == ValueTypeDecimal && result.Type == ValueTypeInteger:
+		value, err := decimalFromAny(result.Value)
+		if err != nil {
+			return nil, err
+		}
+		return decimalResult(value), nil
+	case typeName == ValueTypeDate && result.Type == ValueTypeString:
+		text, _ := result.Value.(string)
+		if date, err := time.Parse(dateFormat, text); err == nil {
+			return newEvaluationResult(ValueTypeDate, date), nil
+		}
+	}
 	return result, nil
 }
 

@@ -114,7 +114,7 @@ func TestSchemaOperatorAndLengthTypes(t *testing.T) {
 	}
 	for _, expr := range []string{
 		"-dynamic", "opaque % 2", "amount % 2", "len(opaque)", "len(items)", "len(name)", "name + name",
-		"name * amount", `len(get({}, "x", name))`, `var obj = {"x": 2}; obj.x % 2`, "map(items, -item)",
+		"name * amount", `len(get({}, "x", name))`, `var obj = {"x": 2}; obj.x % 2`, "map(items, -item)", "fn bad(x) { len(1) }; 1",
 	} {
 		_, err := CompileWithSchema(expr, schema)
 		require.NoError(t, err, expr)

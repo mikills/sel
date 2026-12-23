@@ -242,7 +242,7 @@ func (v *schemaValidator) validateVariableAssignment(node *VariableAssignmentNod
 }
 
 func (v *schemaValidator) validateAnnotatedVariableType(node *VariableAssignmentNode, actual string) {
-	if actual == "" || expectedTypeAccepts(node.TypeName, actual) {
+	if actual == "" || expectedTypeAccepts(node.TypeName, actual) || node.TypeName == ValueTypeDecimal && actual == ValueTypeInteger {
 		return
 	}
 	v.addError(
@@ -274,7 +274,8 @@ func (v *schemaValidator) validateFunctionDefinition(node *FunctionDefinitionNod
 	bodyScope := v.scope.withLocals(node.Parameters)
 	previous := v.scope
 	v.scope = bodyScope
-	v.validateNode(node.Body)
+	// A function may never be called.
+	v.validateBranch(node.Body, false)
 	returnType, _ := v.inferType(node.Body)
 	v.scope = previous
 	v.functions[node.Name] = userFunctionSignature{

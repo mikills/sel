@@ -2,6 +2,7 @@ package sel
 
 import (
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -61,4 +62,29 @@ func TestTracedVariableAnnotation(t *testing.T) {
 	require.Nil(t, got)
 	require.Nil(t, trace.Result)
 	require.NotEmpty(t, trace.Steps)
+}
+
+func TestAnnotationWidensPlainHostValues(t *testing.T) {
+	schema := &Schema{Fields: map[string]SchemaField{"amount": {Type: ValueTypeDecimal}, "due": {Type: ValueTypeDate}, "days": {Type: ValueTypeInteger}}}
+	vars := map[string]Value{
+		"amount": {Type: ValueTypeInteger, Value: int64(1)}, "days": {Type: ValueTypeInteger, Value: int64(3)},
+		"due": {Type: ValueTypeString, Value: "2025-03-22"},
+	}
+	for expression, want := range map[string]string{
+		"var x: decimal = amount; x * 2": "2", "var x: decimal = days; x / 2": "1.5",
+		"var d: date = due; year(d)": "2025",
+	} {
+		p, err := CompileWithSchema(expression, schema)
+		require.NoError(t, err, expression)
+		plain, err := p.Evaluate(vars)
+		require.NoError(t, err, expression)
+		traced, _, err := p.EvaluateWithTrace(vars)
+		require.NoError(t, err, expression)
+		require.Equal(t, plain, traced)
+		require.Equal(t, want, fmt.Sprint(plain.Value), expression)
+	}
+	p, err := CompileWithSchema("var d: date = due; d", schema)
+	require.NoError(t, err)
+	_, err = p.Evaluate(map[string]Value{"due": {Type: ValueTypeString, Value: "soon"}})
+	require.Error(t, err)
 }
