@@ -242,7 +242,8 @@ func (v *schemaValidator) validateVariableAssignment(node *VariableAssignmentNod
 }
 
 func (v *schemaValidator) validateAnnotatedVariableType(node *VariableAssignmentNode, actual string) {
-	if actual == "" || expectedTypeAccepts(node.TypeName, actual) || node.TypeName == ValueTypeDecimal && actual == ValueTypeInteger {
+	if actual == "" || expectedTypeAccepts(node.TypeName, actual) ||
+		node.TypeName == ValueTypeDecimal && actual == ValueTypeInteger || node.TypeName == ValueTypeDate && actual == ValueTypeString {
 		return
 	}
 	v.addError(

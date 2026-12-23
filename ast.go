@@ -193,7 +193,7 @@ func (v *VariableAssignmentNode) Evaluate(context *evalState) (*EvaluationResult
 		return nil, err
 	}
 	result, err = annotatedResult(v.TypeName, result)
-	if err != nil {
+	if err = firstError(err, enforceResultDecimalBits(context, result)); err != nil {
 		return nil, err
 	}
 	if v.TypeName != "" && result.Type != v.TypeName {
