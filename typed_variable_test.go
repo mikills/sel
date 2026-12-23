@@ -75,7 +75,7 @@ func TestAnnotationWidensPlainHostValues(t *testing.T) {
 		"var x: decimal = amount; x * 2": "2", "var x: decimal = days; x / 2": "1.5",
 		"var d: date = due; year(d)":  "2025",
 		"var d: date = text; year(d)": "2025",
-		"year(due) + month(text)":     "2028", "day(moment)": "22", "dateDiff(2025-03-31, due)": "9",
+		"year(due) + month(text)":     "2028", "day(moment)": "22", "day(date(moment))": "22", "dateDiff(2025-03-31, due)": "9",
 	} {
 		p, err := CompileWithSchema(expression, schema)
 		require.NoError(t, err, expression)

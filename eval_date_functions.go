@@ -18,16 +18,11 @@ func evaluateDateFunction(node *FunctionCallNode, context *evalState) (*Evaluati
 		return nil, fmt.Errorf("date function requires a string argument, got %s", argResult.Type)
 	}
 
-	dateStr, ok := argResult.Value.(string)
-	if !ok {
-		return nil, fmt.Errorf("type assertion failed for string")
+	date, err := annotatedResult(ValueTypeDate, argResult)
+	if err == nil && date.Type != ValueTypeDate {
+		err = fmt.Errorf("invalid date format: %v", argResult.Value)
 	}
-	date, err := time.Parse(dateFormat, dateStr)
-	if err != nil {
-		return nil, fmt.Errorf("invalid date format: %s", err)
-	}
-
-	return newEvaluationResult(ValueTypeDate, date), nil
+	return date, err
 }
 
 func evaluateDateDiffFunction(node *FunctionCallNode, context *evalState) (*EvaluationResult, error) {
