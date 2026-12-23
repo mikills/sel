@@ -134,6 +134,13 @@ func resolveIndexSegment(current any, rawSegment string, index int, pathSoFar st
 		return array[index].Value, nil
 
 	default:
+		value := reflect.ValueOf(current)
+		if value.Kind() == reflect.Slice || value.Kind() == reflect.Array {
+			if err := validateIndex(index, value.Len(), pathSoFar); err != nil {
+				return nil, err
+			}
+			return unwrapFinalValue(value.Index(index).Interface()), nil
+		}
 		return nil, fmt.Errorf(
 			"cannot use numeric key '%s' on non-array value at path segment '%s'",
 			rawSegment,

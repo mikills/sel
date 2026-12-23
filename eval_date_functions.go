@@ -10,7 +10,7 @@ func evaluateDateFunction(node *FunctionCallNode, context *evalState) (*Evaluati
 		return nil, fmt.Errorf("date function requires exactly 1 argument (a string in YYYY-MM-DD format)")
 	}
 
-	argResult, err := node.Arguments[0].Evaluate(context)
+	argResult, err := context.evaluate(node.Arguments[0])
 	if err != nil {
 		return nil, err
 	}
@@ -18,16 +18,11 @@ func evaluateDateFunction(node *FunctionCallNode, context *evalState) (*Evaluati
 		return nil, fmt.Errorf("date function requires a string argument, got %s", argResult.Type)
 	}
 
-	dateStr, ok := argResult.Value.(string)
-	if !ok {
-		return nil, fmt.Errorf("type assertion failed for string")
+	date, err := annotatedResult(ValueTypeDate, argResult)
+	if err == nil && date.Type != ValueTypeDate {
+		err = fmt.Errorf("invalid date format: %v", argResult.Value)
 	}
-	date, err := time.Parse(dateFormat, dateStr)
-	if err != nil {
-		return nil, fmt.Errorf("invalid date format: %s", err)
-	}
-
-	return newEvaluationResult(ValueTypeDate, date), nil
+	return date, err
 }
 
 func evaluateDateDiffFunction(node *FunctionCallNode, context *evalState) (*EvaluationResult, error) {
@@ -80,12 +75,16 @@ func singleDateArgument(node *FunctionCallNode, context *evalState, functionName
 }
 
 func evaluatedDateArgument(argument ExpressionNode, context *evalState, functionName string) (time.Time, error) {
-	result, err := argument.Evaluate(context)
+	result, err := context.evaluate(argument)
 	if err != nil {
 		return time.Time{}, err
 	}
+	// A host passes a date as ISO text.
+	if result, err = annotatedResult(ValueTypeDate, result); err != nil {
+		return time.Time{}, err
+	}
 	if result.Type != ValueTypeDate {
-		return time.Time{}, fmt.Errorf("%s function requires date arguments, got %s", functionName, result.Type)
+		return time.Time{}, diagnosticError(CodeTypeMismatch, fmt.Sprintf("%s function requires date arguments, got %s", functionName, result.Type))
 	}
 
 	date, ok := result.Value.(time.Time)

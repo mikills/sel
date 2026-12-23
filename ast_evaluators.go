@@ -97,7 +97,7 @@ func shortCircuitValue(leftBool bool, op TokenType) (bool, bool) {
 }
 
 func evaluateRightLogicalBool(right ExpressionNode, context *evalState, op TokenType, pos int) (bool, error) {
-	rightResult, err := right.Evaluate(context)
+	rightResult, err := context.evaluate(right)
 	if err != nil {
 		return false, err
 	}
@@ -202,6 +202,12 @@ func evalUnaryMinus(value *EvaluationResult, pos int) (*EvaluationResult, error)
 			return nil, integerOverflowError("negation")
 		}
 		return &EvaluationResult{Type: ValueTypeInteger, Value: -intVal}, nil
+	case ValueTypeDecimal:
+		d, ok := decimalValue(value.Value)
+		if !ok {
+			return nil, fmt.Errorf("type assertion failed for decimal at position %d", pos)
+		}
+		return decimalResult(Decimal{}.Sub(d)), nil
 	case ValueTypeFloat:
 		floatVal, err := toFloat(value.Value)
 		if err != nil {

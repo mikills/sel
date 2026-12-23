@@ -116,7 +116,18 @@ func parseArrayElementRange(parser *Parser, token Token, elementRange StringRang
 }
 
 func parseValueRange(source string, start, end int) (ExpressionNode, error) {
-	return parseExpressionRange(source, start, end)
+	return parseRange(source, start, end, (*Parser).parseSingleValue)
+}
+
+func (p *Parser) parseSingleValue() (ExpressionNode, error) {
+	expr, err := p.parseExpressionStatement()
+	if err != nil {
+		return nil, err
+	}
+	if token := p.getCurrentToken(); token.Type != TokenEOF {
+		return nil, p.addExpectedError("expected a single expression", token, "end of value")
+	}
+	return expr, nil
 }
 
 func parseDateLiteralRange(source string, start, end int) (*DateNode, bool) {

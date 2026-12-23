@@ -6,7 +6,7 @@ func evaluateDecimalFunction(node *FunctionCallNode, context *evalState) (*Evalu
 	if len(node.Arguments) != 1 {
 		return nil, fmt.Errorf("decimal function requires exactly 1 argument")
 	}
-	result, err := node.Arguments[0].Evaluate(context)
+	result, err := context.evaluate(node.Arguments[0])
 	if err != nil {
 		return nil, err
 	}
@@ -22,11 +22,11 @@ func evaluateMoneyFunction(node *FunctionCallNode, context *evalState) (*Evaluat
 	if len(node.Arguments) != 2 {
 		return nil, fmt.Errorf("money function requires exactly 2 arguments (amount, currency)")
 	}
-	amountResult, err := node.Arguments[0].Evaluate(context)
+	amountResult, err := context.evaluate(node.Arguments[0])
 	if err != nil {
 		return nil, err
 	}
-	currencyResult, err := node.Arguments[1].Evaluate(context)
+	currencyResult, err := context.evaluate(node.Arguments[1])
 	if err != nil {
 		return nil, err
 	}
@@ -99,11 +99,11 @@ func evaluateRoundingFunction(
 	if len(node.Arguments) != 2 {
 		return nil, fmt.Errorf("%s function requires exactly 2 arguments (value, places)", functionName)
 	}
-	valueResult, err := node.Arguments[0].Evaluate(context)
+	valueResult, err := context.evaluate(node.Arguments[0])
 	if err != nil {
 		return nil, err
 	}
-	places, err := integerArgument(node.Arguments[1], context)
+	places, err := integerFunctionArgument(node, context, 1, "places argument")
 	if err != nil {
 		return nil, err
 	}
@@ -137,22 +137,11 @@ func roundEvaluationResult(result *EvaluationResult, places int, mode RoundingMo
 	return newEvaluationResult(ValueTypeDecimal, decimal.Round(places, mode)), nil
 }
 
-func integerArgument(argument ExpressionNode, context *evalState) (int64, error) {
-	result, err := argument.Evaluate(context)
-	if err != nil {
-		return 0, err
-	}
-	if result.Type != ValueTypeInteger {
-		return 0, fmt.Errorf("places argument must be an integer")
-	}
-	return toInt(result.Value)
-}
-
 func singleMoneyArgument(node *FunctionCallNode, context *evalState, functionName string) (Money, error) {
 	if len(node.Arguments) != 1 {
 		return Money{}, fmt.Errorf("%s function requires exactly 1 money argument", functionName)
 	}
-	result, err := node.Arguments[0].Evaluate(context)
+	result, err := context.evaluate(node.Arguments[0])
 	if err != nil {
 		return Money{}, err
 	}

@@ -25,7 +25,7 @@ func evaluatedArgument(node *FunctionCallNode, context *evalState, index int) (*
 	if index < 0 || index >= len(node.Arguments) {
 		return nil, fmt.Errorf("argument index %d out of range", index)
 	}
-	return node.Arguments[index].Evaluate(context)
+	return context.evaluate(node.Arguments[index])
 }
 
 func integerFunctionArgument(node *FunctionCallNode, context *evalState, index int, name string) (int64, error) {
@@ -33,10 +33,26 @@ func integerFunctionArgument(node *FunctionCallNode, context *evalState, index i
 	if err != nil {
 		return 0, err
 	}
-	if result.Type != ValueTypeInteger {
-		return 0, diagnosticError(CodeTypeMismatch, fmt.Sprintf("%s must be an integer", name))
+	return integerValue(Value(*result), name)
+}
+
+func integerValue(arg Value, name string) (int64, error) {
+	if arg.Type == ValueTypeInteger {
+		return toInt(arg.Value)
 	}
-	return toInt(result.Value)
+	actual := arg.Type
+	if arg.Type == ValueTypeFloat {
+		actual += fmt.Sprint(" ", arg.Value)
+	}
+	if d, ok := decimalValue(arg.Value); ok {
+		r := d.rat()
+		if places, exact := r.FloatPrec(); exact {
+			actual += " " + r.FloatString(places)
+		} else {
+			actual += " " + r.RatString()
+		}
+	}
+	return 0, diagnosticError(CodeTypeMismatch, fmt.Sprintf("got %s where %s must be an integer", actual, name))
 }
 
 func decimalResult(value Decimal) *EvaluationResult {

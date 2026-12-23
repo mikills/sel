@@ -305,7 +305,7 @@ func (p *Parser) parseFunctionBody(line, pos int) (ExpressionNode, error) {
 	if bodyStart >= bodyEnd {
 		return nil, p.addExpectedError("function body cannot be empty", bodyToken, expectedExpression)
 	}
-	body, err := parseExpressionRange(bodyToken.Value, bodyStart, bodyEnd)
+	body, err := parseRange(bodyToken.Value, bodyStart, bodyEnd, (*Parser).ParseStatements)
 	if err != nil {
 		var diagnostic DiagnosticError
 		if errors.As(err, &diagnostic) {
@@ -451,6 +451,10 @@ func ParseExpression(parser *Parser, precedence int) ExpressionNode {
 		}
 	}
 
+	if next := parser.getCurrentToken(); next.Type == TokenArray {
+		parser.addExpectedError("bracket indexing is unsupported, use a dotted path such as amounts.0", next, "operator or statement separator")
+		return nil
+	}
 	return leftExp
 }
 
@@ -524,8 +528,7 @@ func returnParserToPool(p *Parser) {
 	parserPool.Put(p)
 }
 
-// parseExpressionRange parses an expression from a range within a string
-func parseExpressionRange(source string, start, end int) (ExpressionNode, error) {
+func parseRange(source string, start, end int, parse func(*Parser) (ExpressionNode, error)) (ExpressionNode, error) {
 	if start >= end {
 		return nil, nil
 	}
@@ -548,7 +551,7 @@ func parseExpressionRange(source string, start, end int) (ExpressionNode, error)
 	subParser.source = content
 
 	// parse and return result
-	return subParser.Parse()
+	return parse(subParser)
 }
 
 // isSimpleIntegerArray checks if the array contains only integers separated by commas

@@ -46,6 +46,17 @@ func decimalFromFloat(value float64) (Decimal, error) {
 	return Decimal{value: decimal}, nil
 }
 
+// Mixed decimal operations preserve the exact stored binary value.
+func decimalOperand(value any) (Decimal, error) {
+	if f, ok := floatValue(value); ok {
+		if err := requireFiniteFloat(f); err != nil {
+			return Decimal{}, err
+		}
+		return Decimal{value: new(big.Rat).SetFloat64(f)}, nil
+	}
+	return decimalFromAny(value)
+}
+
 func decimalFromAny(value any) (Decimal, error) {
 	if decimal, ok := decimalValue(value); ok {
 		return decimal, nil

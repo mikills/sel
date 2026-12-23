@@ -18,22 +18,18 @@ func evaluateDecimalOrMoneyBinaryLimited(
 		return result, true, firstError(err, enforceResultDecimalBits(state, result))
 	}
 	if left.Type == ValueTypeDecimal || right.Type == ValueTypeDecimal {
-		if err := rejectFloatMix(left, right); err != nil {
-			return nil, true, err
-		}
 		result, err := evaluateDecimalBinary(left, right, op)
 		return result, true, firstError(err, enforceResultDecimalBits(state, result))
 	}
 	return nil, false, nil
 }
 
-// rejectFloatMix forbids implicit float mixing with the exact decimal/money
-// domain; bridge explicitly with decimal(x).
+// Money operations require an explicit conversion of float operands.
 func rejectFloatMix(left, right *EvaluationResult) error {
 	if left.Type == ValueTypeFloat || right.Type == ValueTypeFloat {
 		return diagnosticError(
 			CodeTypeMismatch,
-			"cannot mix float with decimal or money; convert with decimal(x)",
+			"cannot mix float with money; convert with decimal(x)",
 		)
 	}
 	return nil
@@ -199,7 +195,7 @@ func decimalFromEvaluationResult(result *EvaluationResult) (Decimal, error) {
 	if result.Type == ValueTypeMoney {
 		return Decimal{}, fmt.Errorf("money is not a scalar decimal")
 	}
-	return decimalFromAny(result.Value)
+	return decimalOperand(result.Value)
 }
 
 func evaluateDecimalOrMoneyRelational(
@@ -215,9 +211,6 @@ func evaluateDecimalOrMoneyRelational(
 		return result, true, err
 	}
 	if left.Type == ValueTypeDecimal || right.Type == ValueTypeDecimal {
-		if err := rejectFloatMix(left, right); err != nil {
-			return nil, true, err
-		}
 		result, err := compareDecimalResults(left, right, op, pos)
 		return result, true, err
 	}

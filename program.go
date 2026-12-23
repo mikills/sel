@@ -113,7 +113,7 @@ func (p *Program) EvaluateContext(ctx context.Context, vars map[string]Value) (*
 		return nil, errors.New("nil program")
 	}
 	state := newEvalState(copyEvaluationContext(vars), p.limits, ctx, p.functions)
-	return p.expr.Evaluate(state)
+	return state.evaluate(p.expr)
 }
 
 func (p *Program) Expression() string {

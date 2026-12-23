@@ -52,8 +52,7 @@ func evaluateMultiplyOp(state *evalState, left, right *EvaluationResult) (*Evalu
 // evaluateDivideOp implements SEL's division semantics:
 //   - int / int yields an EXACT decimal (7 / 2 == 3.5, 6 / 3 == 2), never a
 //     truncated integer. Use the intDiv builtin for truncating integer division.
-//   - if either operand is a float the result stays float (approximate math the
-//     user opted into).
+//   - float / float and mixed float / integer division stay float.
 //   - decimal/money operands fall through to the exact decimal/money path.
 func evaluateDivideOp(state *evalState, left, right *EvaluationResult) (*EvaluationResult, error) {
 	if isNumericValueType(left.Type) && isNumericValueType(right.Type) {

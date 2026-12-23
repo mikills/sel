@@ -20,11 +20,11 @@ func evaluateGetFunction(node *FunctionCallNode, context *evalState) (*Evaluatio
 	if exists {
 		return newEvaluationResult(getValueType(value), value), nil
 	}
-	return node.Arguments[2].Evaluate(context)
+	return context.evaluate(node.Arguments[2])
 }
 
 func evaluatedMapArgument(argument ExpressionNode, context *evalState) (map[string]any, error) {
-	result, err := argument.Evaluate(context)
+	result, err := context.evaluate(argument)
 	if err != nil {
 		return nil, err
 	}
@@ -40,7 +40,7 @@ func evaluatedMapArgument(argument ExpressionNode, context *evalState) (map[stri
 }
 
 func evaluatedStringArgument(argument ExpressionNode, context *evalState) (string, error) {
-	result, err := argument.Evaluate(context)
+	result, err := context.evaluate(argument)
 	if err != nil {
 		return "", err
 	}
