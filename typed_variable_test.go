@@ -65,16 +65,17 @@ func TestTracedVariableAnnotation(t *testing.T) {
 }
 
 func TestAnnotationWidensPlainHostValues(t *testing.T) {
-	schema := &Schema{Fields: map[string]SchemaField{"amount": {Type: ValueTypeDecimal}, "due": {Type: ValueTypeDate}, "days": {Type: ValueTypeInteger}, "text": {Type: ValueTypeString}}}
+	schema := &Schema{Fields: map[string]SchemaField{"amount": {Type: ValueTypeDecimal}, "due": {Type: ValueTypeDate}, "days": {Type: ValueTypeInteger}, "text": {Type: ValueTypeString}, "moment": {Type: ValueTypeString}}}
 	vars := map[string]Value{
 		"amount": {Type: ValueTypeInteger, Value: int64(1)}, "days": {Type: ValueTypeInteger, Value: int64(3)},
 		"due": {Type: ValueTypeString, Value: "2025-03-22"}, "text": {Type: ValueTypeString, Value: "2025-03-22"},
+		"moment": {Type: ValueTypeString, Value: "2025-03-22T23:30:00-05:00"},
 	}
 	for expression, want := range map[string]string{
 		"var x: decimal = amount; x * 2": "2", "var x: decimal = days; x / 2": "1.5",
 		"var d: date = due; year(d)":  "2025",
 		"var d: date = text; year(d)": "2025",
-		"year(due) + month(text)": "2028", "dateDiff(2025-03-31, due)": "9",
+		"year(due) + month(text)":     "2028", "day(moment)": "22", "dateDiff(2025-03-31, due)": "9",
 	} {
 		p, err := CompileWithSchema(expression, schema)
 		require.NoError(t, err, expression)

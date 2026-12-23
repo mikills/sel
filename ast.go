@@ -212,8 +212,8 @@ func (v *VariableAssignmentNode) Evaluate(context *evalState) (*EvaluationResult
 	return result, nil
 }
 
-// annotatedResult gives an integer as an exact decimal, and an ISO date string
-// as a date, when the annotation asks for one. A host passes both plain forms.
+// annotatedResult gives an integer as an exact decimal, and an ISO date or
+// date and time string as a date, when the annotation asks for one. A host passes both plain forms.
 func annotatedResult(typeName string, result *EvaluationResult) (*EvaluationResult, error) {
 	switch {
 	case typeName == ValueTypeDecimal && result.Type == ValueTypeInteger:
@@ -224,6 +224,9 @@ func annotatedResult(typeName string, result *EvaluationResult) (*EvaluationResu
 		return decimalResult(value), nil
 	case typeName == ValueTypeDate && result.Type == ValueTypeString:
 		text, _ := result.Value.(string)
+		if moment, err := time.Parse(time.RFC3339, text); err == nil {
+			text = moment.Format(dateFormat)
+		}
 		if date, err := time.Parse(dateFormat, text); err == nil {
 			return newEvaluationResult(ValueTypeDate, date), nil
 		}

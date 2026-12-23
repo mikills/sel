@@ -89,7 +89,7 @@ func evaluatedDateArgument(argument ExpressionNode, context *evalState, function
 		return time.Time{}, err
 	}
 	if result.Type != ValueTypeDate {
-		return time.Time{}, fmt.Errorf("%s function requires date arguments, got %s", functionName, result.Type)
+		return time.Time{}, diagnosticError(CodeTypeMismatch, fmt.Sprintf("%s function requires date arguments, got %s", functionName, result.Type))
 	}
 
 	date, ok := result.Value.(time.Time)
